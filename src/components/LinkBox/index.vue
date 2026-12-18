@@ -1,10 +1,11 @@
 <template>
   <div>
     <StardewDialog v-model="visible" :closeOnMask="false">
-      <div class="link-list-box w-[900px] h-[303px] pt-[0.1px] relative">
-        <div class="close-box" @click="hide">
-          <img src="@/assets/image/link/close.png" :alt="$t('common.close')">
-        </div>
+      <div class="link-box-stage" :style="stageStyle">
+        <div class="link-list-box w-[900px] h-[303px] pt-[0.1px] relative">
+          <div class="close-box" @click="hide">
+            <img src="@/assets/image/link/close.png" :alt="$t('common.close')">
+          </div>
         <div class="w-[60px] h-[60px] absolute right-[49px] top-[46px]">
           <div class="w-full h-full flex items-center justify-center cursor-pointer transition-colors">
             <div class="Navigation-add w-[50px] h-[50px] mr-[1px] flex items-center justify-center pointer" :class="{'disabled': currentIsMax}" @click="toChangeLink({parentId: tabChoose})">
@@ -65,6 +66,7 @@
             </div>
           </div>
         </VueDraggable>
+        </div>
       </div>
     </StardewDialog>
     <!--新增 || 编辑弹窗-->
@@ -121,6 +123,23 @@ const currentLinkList = ref<LINK_ITEM_TYPE[]>([]) // 当前页面的快捷列表
 const tempLinkType = ref<string>('') // 临时存储的链接类型
 const showTips = ref<boolean>(true) // 是否展示tips
 const draggleItem = ref<LINK_ITEM_TYPE | null>() // 拖拽时临时存储的数据，删除用
+const boxZoom = ref<number>(1)
+
+// 包含顶部标签栏、右上关闭按钮及右侧导入导出与垃圾桶的完整设计尺寸
+const LINK_BOX_STAGE_WIDTH = 988
+const LINK_BOX_STAGE_HEIGHT = 365
+
+const updateBoxZoom = () => {
+  if (typeof window === 'undefined') return
+  const availableWidth = Math.max(320, window.innerWidth - 28)
+  const availableHeight = Math.max(220, window.innerHeight - 28)
+  const scale = Math.min(1, availableWidth / LINK_BOX_STAGE_WIDTH, availableHeight / LINK_BOX_STAGE_HEIGHT)
+  boxZoom.value = Number(scale.toFixed(4))
+}
+
+const stageStyle = computed(() => {
+  return boxZoom.value < 1 ? { zoom: boxZoom.value } : undefined
+})
 
 // 常用列表是否已达最大数量
 const commonIsMax = computed(() => {
@@ -132,10 +151,12 @@ const currentIsMax = computed(() => {
 })
 
 const show = () => {
+  updateBoxZoom()
   initAll()
   visible.value = true
 }
 const hide = () => {
+  tempLinkType.value = ''
   visible.value = false
   emit('on-close')
 }
@@ -181,11 +202,14 @@ const toChangeLink = (item: any) => {
   if (currentIsMax.value) {
     return
   }
+  // 新增文件夹链接时重置类型，避免受之前编辑常用链接的残留状态影响
+  tempLinkType.value = 'current'
   ChangeLinkRef.value?.show(item)
 }
 // 链接表单保存回调
 const commitLink = async (e: any) => {
-  if (tempLinkType.value === 'common') {
+  const isNewFolderLink = !e?.id && Boolean(e?.parentId)
+  if (!isNewFolderLink && tempLinkType.value === 'common') {
     await setCommonLinkData(e)
     await initCommonLinkList()
   } else {
@@ -292,8 +316,25 @@ const trashDelete = async () => {
 watch(() => tabChoose.value, () => {
   setLinkList()
 })
-watch(() => visible.value, (e: boolean) => {
-  emit('update:modelValue', e)
+watch(() => visible.value, (isVisible: boolean, _, onCleanup) => {
+  emit('update:modelValue', isVisible)
+  if (!isVisible) return
+
+  updateBoxZoom()
+  const handleResize = () => updateBoxZoom()
+  const handleKeydown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    // 若存在编辑/确认等上层弹窗，则不抢占 Esc 关闭底层链接盒子
+    if (document.querySelectorAll('.stardew-dialog-mask').length > 1) return
+    event.preventDefault()
+    hide()
+  }
+  window.addEventListener('resize', handleResize)
+  window.addEventListener('keydown', handleKeydown)
+  onCleanup(() => {
+    window.removeEventListener('resize', handleResize)
+    window.removeEventListener('keydown', handleKeydown)
+  })
 })
 watch(() => props.modelValue, (e: boolean) => {
   visible.value = e
@@ -308,6 +349,10 @@ defineExpose({
 
 <style lang="less" scoped>
 @import "@/styles/common";
+.link-box-stage {
+  padding: 50px 76px 12px 12px;
+  box-sizing: content-box;
+}
 .link-list-box {
   background-image: url("@/assets/image/link/list_bg.png");
   background-repeat: no-repeat;

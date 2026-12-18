@@ -118,17 +118,19 @@
 import StardewDialog from '@/components/_components/StardewDialog/index.vue'
 import StardewInput from '@/components/_components/StardewInput/index.vue'
 import PixelIconDialog from '@/components/_components/PixelIconDialog/index.vue'
-import IconLibraryPicker from '@/components/_components/IconLibraryPicker/index.vue'
+import { useBuiltinIcon } from '@/hooks/useBuiltinIcon'
 import LinkIcon from '@/components/_common/LinkIcon/index.vue'
-import { computed, ref, useTemplateRef } from 'vue'
+import { defineAsyncComponent, computed, ref, useTemplateRef } from 'vue'
 import type { LINK_ITEM_TYPE } from '@/libs/const/type.ts'
 import { useI18n } from 'vue-i18n'
 import { getIconBlob, saveIconBlob } from '@/libs/db/iconRepository'
 import { resolveFavicon } from '@/libs/favicon'
-import { BUILTIN_ICON_MAP, type BuiltinIcon } from '@/libs/const/builtinIcons'
+import type { BuiltinIcon } from '@/libs/const/builtinIcons'
 import { getBuiltinIconDisplayName } from '@/libs/iconLibraryI18n'
 
 const { t, te } = useI18n()
+
+const IconLibraryPicker = defineAsyncComponent(() => import('@/components/_components/IconLibraryPicker/index.vue'))
 
 type IconSource = 'favicon' | 'text' | 'upload' | 'builtin'
 
@@ -176,7 +178,7 @@ const visible = ref<boolean>(false) // 弹窗显示状态
 const isEdit = ref<boolean>(false) // 是否编辑状态
 const isFetchingIcon = ref<boolean>(false)
 const currentIconSource = computed<IconSource>(() => formData.value.iconSource || (formData.value.type === 'text' ? 'text' : 'favicon'))
-const selectedBuiltinIcon = computed(() => formData.value.builtinIconKey ? BUILTIN_ICON_MAP.get(formData.value.builtinIconKey) : undefined)
+const selectedBuiltinIcon = useBuiltinIcon(() => formData.value.builtinIconKey)
 const selectedBuiltinIconName = computed(() => selectedBuiltinIcon.value ? getBuiltinIconDisplayName(selectedBuiltinIcon.value, t, te) : '')
 const getUrlPlaceholder = computed(() => {
   if (currentIconSource.value !== 'text') {

@@ -9,7 +9,8 @@
     "close": "Fermer",
     "upload": "Téléverser",
     "download": "Télécharger",
-    "category": "Catégorie"
+    "category": "Catégorie",
+    "cancel": "Annuler"
   },
   "form": {
     "name": "Nom",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "Confidentialité",
     "weatherLocationPrivacy": "La position sert uniquement à obtenir la météo locale et à rien d’autre.",
     "weatherPermissionAuthorizedShort": "Autorisé",
-    "weatherPermissionUnauthorizedShort": "Non autorisé"
+    "weatherPermissionUnauthorizedShort": "Non autorisé",
+    "sceneAndWeather": "Scène et météo",
+    "openSceneSettings": "Paramètres de scène"
   },
   "weatherCode": {
     "100": "Ensoleillé",
@@ -254,5 +257,27 @@
       "specialItems": "Objets spéciaux",
       "tools": "Outils"
     }
+  },
+  "scene": {
+    "title": "Paramètres de scène",
+    "entryHint": "Régler l'heure et la météo",
+    "timeTitle": "Heure",
+    "timeAuto": "Système",
+    "timeFixed": "Heure fixe",
+    "presetDawn": "Aube",
+    "presetDay": "Jour",
+    "presetDusk": "Crépuscule",
+    "presetNight": "Nuit",
+    "weatherTitle": "Météo",
+    "weatherAuto": "Locale",
+    "weatherCustom": "Au choix",
+    "weatherSunny": "Soleil",
+    "weatherCloudy": "Nuageux",
+    "weatherOvercast": "Couvert",
+    "weatherRainy": "Pluie",
+    "weatherStormy": "Orage",
+    "weatherSnowy": "Neige",
+    "intensityTitle": "Intensité",
+    "resetAuto": "Auto"
   }
 }

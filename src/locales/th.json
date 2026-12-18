@@ -9,7 +9,8 @@
     "close": "ปิด",
     "upload": "อัปโหลด",
     "download": "ดาวน์โหลด",
-    "category": "หมวดหมู่"
+    "category": "หมวดหมู่",
+    "cancel": "ยกเลิก"
   },
   "form": {
     "name": "ชื่อ",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "ความเป็นส่วนตัว",
     "weatherLocationPrivacy": "ตำแหน่งใช้เพื่อดึงสภาพอากาศในพื้นที่เท่านั้น และไม่ใช้เพื่ออย่างอื่น",
     "weatherPermissionAuthorizedShort": "อนุญาตแล้ว",
-    "weatherPermissionUnauthorizedShort": "ยังไม่อนุญาต"
+    "weatherPermissionUnauthorizedShort": "ยังไม่อนุญาต",
+    "sceneAndWeather": "ฉากและสภาพอากาศ",
+    "openSceneSettings": "ตั้งค่าฉาก"
   },
   "weatherCode": {
     "100": "แดดจัด",
@@ -254,5 +257,27 @@
       "specialItems": "ไอเทมพิเศษ",
       "tools": "เครื่องมือ"
     }
+  },
+  "scene": {
+    "title": "ตั้งค่าฉาก",
+    "entryHint": "ปรับเวลาและอากาศ",
+    "timeTitle": "เวลาฉาก",
+    "timeAuto": "ตามระบบ",
+    "timeFixed": "กำหนดเวลา",
+    "presetDawn": "เช้าตรู่",
+    "presetDay": "กลางวัน",
+    "presetDusk": "พลบค่ำ",
+    "presetNight": "กลางคืน",
+    "weatherTitle": "สภาพอากาศ",
+    "weatherAuto": "ตามท้องถิ่น",
+    "weatherCustom": "เลือกอากาศ",
+    "weatherSunny": "แดดออก",
+    "weatherCloudy": "มีเมฆ",
+    "weatherOvercast": "ครึ้ม",
+    "weatherRainy": "ฝนตก",
+    "weatherStormy": "พายุ",
+    "weatherSnowy": "หิมะ",
+    "intensityTitle": "ความแรง",
+    "resetAuto": "คืนค่าอัตโนมัติ"
   }
 }

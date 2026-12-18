@@ -16,6 +16,28 @@
     <p class="info-text h-[29px] leading-[33px] bottom-[11px]">
       {{ props.information.time.hour }}<span class="flash-dot">:</span>{{ props.information.time.minute }}
     </p>
+    <div class="absolute w-[40px] h-[40px] -bottom-[50px] right-[110px] group">
+      <button
+        type="button"
+        data-scene-entry="board"
+        class="scene-shortcut-btn w-full h-full p-[4px] flex items-center justify-center pointer"
+        :class="{ 'is-active': props.scenePanelOpen }"
+        :aria-label="t('scene.title')"
+        :aria-expanded="props.scenePanelOpen"
+        @click="handleOpenScenePanel"
+      >
+        <img
+          class="w-full h-full object-contain pixel-icon"
+          src="@/assets/image/icon-library/menu-icons/all-seasons-icon.png"
+          :alt="t('scene.title')"
+        >
+      </button>
+      <StardewTips placement="bottom-end">
+        <template #default>
+          <SimpleInfo :detail="{ title: t('scene.title'), content: t('scene.entryHint') }" />
+        </template>
+      </StardewTips>
+    </div>
     <div class="absolute w-[40px] h-[40px] -bottom-[50px] right-[60px] group">
       <img class="w-full h-full" :src="getTomorrowWeather" :alt="getTomorrowWeatherText">
       <StardewTips placement="bottom-end">
@@ -24,8 +46,12 @@
         </template>
       </StardewTips>
     </div>
-    <div class="absolute w-[40px] h-[40px] -bottom-[50px] right-[10px] pointer" @click="handleToSetting">
-      <img class="w-full h-full" src="@/assets/image/setting.png" alt="">
+    <div
+      data-settings-entry
+      class="absolute w-[40px] h-[40px] -bottom-[50px] right-[10px] pointer"
+      @click="handleToSetting"
+    >
+      <img class="w-full h-full" src="@/assets/image/setting.png" :alt="t('settings.title')">
     </div>
     <div
       v-if="showLocationPrompt"
@@ -75,6 +101,7 @@
       :weather-permission-status="props.weatherPermissionStatus"
       :weather-location-loading="props.weatherLocationLoading"
       @request-weather-location="handleRequestWeatherLocation"
+      @open-scene-panel="handleOpenScenePanel"
     />
   </div>
 </template>
@@ -103,10 +130,14 @@ const props = defineProps<{
   weatherLocationStatus: WeatherLocationStatus;
   weatherPermissionStatus: WeatherPermissionStatus;
   weatherLocationLoading: boolean;
+  scenePanelOpen?: boolean;
+  linkBoxOpen?: boolean;
 }>()
 
 const emit = defineEmits<{
   requestWeatherLocation: [];
+  openScenePanel: [];
+  openSettings: [];
 }>()
 
 const OperateDialogRef = useTemplateRef('OperateDialogRef')
@@ -171,9 +202,11 @@ const getTomorrowWeatherText = computed(() => {
   }
   return t('weather.default')
 })
-// 是否显示定位提示窗
+// 是否显示定位提示窗（场景面板或快捷链接盒子打开时临时隐藏，避免右上角重叠）
 const showLocationPrompt = computed(() => {
-  return !locationPromptHidden.value &&
+  return !props.scenePanelOpen &&
+    !props.linkBoxOpen &&
+    !locationPromptHidden.value &&
     !locationPromptClosed.value &&
     props.weatherPermissionStatus !== 'granted' &&
     !['idle', 'success'].includes(props.weatherLocationStatus)
@@ -202,7 +235,12 @@ const isWeatherLocationDisabled = computed(() => {
 
 // 打开设置弹窗
 const handleToSetting = () => {
+  emit('openSettings')
   OperateDialogRef.value?.show()
+}
+// 打开右侧浮动场景面板
+const handleOpenScenePanel = () => {
+  emit('openScenePanel')
 }
 // 请求浏览器定位授权
 const handleRequestWeatherLocation = () => {
@@ -244,19 +282,26 @@ onMounted(async () => {
     font-weight: 600;
     text-shadow: -2px 1px 0 rgba(0, 0, 0, 0.1);
   }
-  .flash-dot {
-    animation: flash 1s infinite;
+  .scene-shortcut-btn {
+    background: #EFBD73;
+    border: 3px solid #CF802F;
+    border-left-color: #8E5F40;
+    border-bottom-color: #8E5F40;
+    outline: 2px solid #552E2B;
+    border-radius: 2px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.28);
+    transition: transform 0.12s, background-color 0.12s;
+    &:hover {
+      background: #f8d18a;
+    }
+    &:active,
+    &.is-active {
+      background: #DF9040;
+      transform: translateY(1px);
+    }
   }
-}
-@keyframes flash {
-  0% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
+  .pixel-icon {
+    image-rendering: pixelated;
   }
 }
 </style>

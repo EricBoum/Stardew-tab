@@ -77,5 +77,60 @@ export const useStorage = () => {
     })
   }
 
-  return {getStorage, setStorage, removeStorage}
+  // 订阅跨标签页存储变更，兼容扩展 storage.onChanged 与开发页 localStorage 事件
+  const onStorageChange = <T = any>(
+    key: string,
+    listener: (newValue: T | undefined) => void
+  ): (() => void) => {
+    try {
+      const extensionStorage =
+        typeof chrome !== 'undefined' && chrome.storage?.onChanged
+          ? chrome.storage
+          : typeof browser !== 'undefined' && browser.storage?.onChanged
+            ? browser.storage
+            : null
+
+      if (extensionStorage?.onChanged) {
+        const handleExtensionChange = (
+          changes: Record<string, { newValue?: unknown }>,
+          areaName: string
+        ) => {
+          if (areaName !== 'local' || !(key in changes)) {
+            return
+          }
+          listener(changes[key]?.newValue as T | undefined)
+        }
+        extensionStorage.onChanged.addListener(handleExtensionChange)
+        return () => {
+          extensionStorage.onChanged.removeListener(handleExtensionChange)
+        }
+      }
+    } catch (_) {
+    }
+
+    if (typeof window !== 'undefined') {
+      const handleWindowStorage = (event: StorageEvent) => {
+        if (event.key !== key) {
+          return
+        }
+        if (event.newValue === null) {
+          listener(undefined)
+          return
+        }
+        try {
+          listener(JSON.parse(event.newValue) as T)
+        } catch {
+          listener(undefined)
+        }
+      }
+      window.addEventListener('storage', handleWindowStorage)
+      return () => {
+        window.removeEventListener('storage', handleWindowStorage)
+      }
+    }
+
+    return () => {}
+  }
+
+  return {getStorage, setStorage, removeStorage, onStorageChange}
 }

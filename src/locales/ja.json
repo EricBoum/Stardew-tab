@@ -9,7 +9,8 @@
     "close": "閉じる",
     "upload": "アップロード",
     "download": "ダウンロード",
-    "category": "カテゴリ"
+    "category": "カテゴリ",
+    "cancel": "キャンセル"
   },
   "form": {
     "name": "名前",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "プライバシー",
     "weatherLocationPrivacy": "位置情報は地域の天気取得にのみ使用し、他の目的には使用しません。",
     "weatherPermissionAuthorizedShort": "許可済み",
-    "weatherPermissionUnauthorizedShort": "未許可"
+    "weatherPermissionUnauthorizedShort": "未許可",
+    "sceneAndWeather": "シーンと天気",
+    "openSceneSettings": "シーン設定"
   },
   "weatherCode": {
     "100": "晴れ",
@@ -254,5 +257,27 @@
       "specialItems": "特別なアイテム",
       "tools": "道具"
     }
+  },
+  "scene": {
+    "title": "シーン設定",
+    "entryHint": "時間と天気を調整",
+    "timeTitle": "シーン時間",
+    "timeAuto": "システム連動",
+    "timeFixed": "時間固定",
+    "presetDawn": "朝",
+    "presetDay": "昼",
+    "presetDusk": "夕方",
+    "presetNight": "夜",
+    "weatherTitle": "シーン天気",
+    "weatherAuto": "現地連動",
+    "weatherCustom": "天気指定",
+    "weatherSunny": "晴れ",
+    "weatherCloudy": "くもり",
+    "weatherOvercast": "曇天",
+    "weatherRainy": "雨",
+    "weatherStormy": "嵐",
+    "weatherSnowy": "雪",
+    "intensityTitle": "天気の強さ",
+    "resetAuto": "自動に戻す"
   }
 }

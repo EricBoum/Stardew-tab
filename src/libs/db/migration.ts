@@ -1,6 +1,7 @@
 import { COMMON_LINK_LIST_KEY, LINK_LIST_KEY } from '@/libs/const'
 import { useStorage } from '@/libs/storage'
-import { isIndexedDbSupported, setDbValue } from './index'
+import { getDbValue, isIndexedDbSupported, setDbValue } from './index'
+import { shouldMigrateLegacyValue } from './migrationRules'
 
 const STORAGE_SCHEMA_VERSION_KEY = 'STORAGE_SCHEMA_VERSION'
 const CURRENT_STORAGE_SCHEMA_VERSION = 1
@@ -11,10 +12,6 @@ interface StorageSchemaMeta {
 }
 
 let migrationPromise: Promise<boolean> | null = null
-
-const hasStoredValue = (value: unknown): boolean => {
-  return value !== undefined && value !== null
-}
 
 const runStorageMigration = async (): Promise<boolean> => {
   if (!isIndexedDbSupported()) {
@@ -28,13 +25,18 @@ const runStorageMigration = async (): Promise<boolean> => {
     return true
   }
 
-  const legacyLinkList = await getStorage(LINK_LIST_KEY)
-  const legacyCommonLinkList = await getStorage(COMMON_LINK_LIST_KEY)
+  const [existingLinkList, existingCommonLinkList, legacyLinkList, legacyCommonLinkList] = await Promise.all([
+    getDbValue(LINK_LIST_KEY),
+    getDbValue(COMMON_LINK_LIST_KEY),
+    getStorage(LINK_LIST_KEY),
+    getStorage(COMMON_LINK_LIST_KEY)
+  ])
 
-  if (hasStoredValue(legacyLinkList)) {
+  // 若 IndexedDB 已存在有效数据，说明曾完成迁移或已产生较新记录，绝不用旧存储覆盖
+  if (shouldMigrateLegacyValue(existingLinkList, legacyLinkList)) {
     await setDbValue(LINK_LIST_KEY, legacyLinkList)
   }
-  if (hasStoredValue(legacyCommonLinkList)) {
+  if (shouldMigrateLegacyValue(existingCommonLinkList, legacyCommonLinkList)) {
     await setDbValue(COMMON_LINK_LIST_KEY, legacyCommonLinkList)
   }
 

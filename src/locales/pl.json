@@ -9,7 +9,8 @@
     "close": "Zamknij",
     "upload": "Prześlij",
     "download": "Pobierz",
-    "category": "Kategoria"
+    "category": "Kategoria",
+    "cancel": "Anuluj"
   },
   "form": {
     "name": "Nazwa",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "Prywatność",
     "weatherLocationPrivacy": "Lokalizacja służy tylko do pobierania lokalnej pogody i do niczego więcej.",
     "weatherPermissionAuthorizedShort": "Zezwolono",
-    "weatherPermissionUnauthorizedShort": "Brak zgody"
+    "weatherPermissionUnauthorizedShort": "Brak zgody",
+    "sceneAndWeather": "Scena i pogoda",
+    "openSceneSettings": "Ustawienia sceny"
   },
   "weatherCode": {
     "100": "Słonecznie",
@@ -254,5 +257,27 @@
       "specialItems": "Specjalne przedmioty",
       "tools": "Narzędzia"
     }
+  },
+  "scene": {
+    "title": "Ustawienia sceny",
+    "entryHint": "Dostosuj czas i pogodę",
+    "timeTitle": "Czas sceny",
+    "timeAuto": "Systemowy",
+    "timeFixed": "Stały czas",
+    "presetDawn": "Świt",
+    "presetDay": "Dzień",
+    "presetDusk": "Zmierzch",
+    "presetNight": "Noc",
+    "weatherTitle": "Pogoda sceny",
+    "weatherAuto": "Lokalna",
+    "weatherCustom": "Własna pogoda",
+    "weatherSunny": "Słonecznie",
+    "weatherCloudy": "Pochmurno",
+    "weatherOvercast": "Zachmurz.",
+    "weatherRainy": "Deszcz",
+    "weatherStormy": "Burza",
+    "weatherSnowy": "Śnieg",
+    "intensityTitle": "Intensywność",
+    "resetAuto": "Auto"
   }
 }

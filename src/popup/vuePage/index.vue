@@ -90,18 +90,20 @@
 <script setup lang="ts">
 import StardewInput from '@/components/_components/StardewInput/index.vue'
 import StardewSelect from '@/components/_components/StardewSelect/index.vue'
-import IconLibraryPicker from '@/components/_components/IconLibraryPicker/index.vue'
+import { useBuiltinIcon } from '@/hooks/useBuiltinIcon'
 import LinkIcon from '@/components/_common/LinkIcon/index.vue'
-import { computed, onMounted, ref } from 'vue'
+import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
 import type { LINK_ITEM_TYPE } from '@/libs/const/type.ts'
 import { getLinkData, setLinkData, getCommonLinkData, setCommonLinkData } from '@/libs/index.ts'
 import { MAX_COMMON_NUM, MAX_CURRENT_NUM } from '@/libs/const/index.ts'
 import { useI18n } from 'vue-i18n'
 import { resolveFavicon } from '@/libs/favicon'
-import { BUILTIN_ICON_MAP, type BuiltinIcon } from '@/libs/const/builtinIcons'
+import type { BuiltinIcon } from '@/libs/const/builtinIcons'
 import { getBuiltinIconDisplayName } from '@/libs/iconLibraryI18n'
 
 const { t: $t, te } = useI18n()
+
+const IconLibraryPicker = defineAsyncComponent(() => import('@/components/_components/IconLibraryPicker/index.vue'))
 
 type IconSource = 'favicon' | 'text' | 'builtin'
 let faviconRequestId = 0
@@ -151,7 +153,7 @@ const showMask = ref<boolean>(false) // 是否展示提交成功弹窗
 const showHint = ref<boolean>(false) // 是否展示提示信息
 const isFetchingIcon = ref<boolean>(false)
 const currentIconSource = computed<IconSource>(() => formData.value.iconSource === 'text' ? 'text' : (formData.value.iconSource === 'builtin' ? 'builtin' : 'favicon'))
-const selectedBuiltinIcon = computed(() => formData.value.builtinIconKey ? BUILTIN_ICON_MAP.get(formData.value.builtinIconKey) : undefined)
+const selectedBuiltinIcon = useBuiltinIcon(() => formData.value.builtinIconKey)
 const selectedBuiltinIconName = computed(() => selectedBuiltinIcon.value ? getBuiltinIconDisplayName(selectedBuiltinIcon.value, $t, te) : '')
 const getUrlPlaceholder = computed(() => {
   if (currentIconSource.value !== 'text') {

@@ -9,7 +9,8 @@
     "close": "닫기",
     "upload": "업로드",
     "download": "다운로드",
-    "category": "카테고리"
+    "category": "카테고리",
+    "cancel": "취소"
   },
   "form": {
     "name": "이름",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "개인정보",
     "weatherLocationPrivacy": "위치는 현지 날씨를 가져오는 데만 사용되며 다른 용도로 사용되지 않습니다.",
     "weatherPermissionAuthorizedShort": "허용됨",
-    "weatherPermissionUnauthorizedShort": "미허용"
+    "weatherPermissionUnauthorizedShort": "미허용",
+    "sceneAndWeather": "장면 및 날씨",
+    "openSceneSettings": "장면 설정"
   },
   "weatherCode": {
     "100": "맑음",
@@ -254,5 +257,27 @@
       "specialItems": "특수 아이템",
       "tools": "도구"
     }
+  },
+  "scene": {
+    "title": "장면 설정",
+    "entryHint": "시간과 날씨 조절",
+    "timeTitle": "장면 시간",
+    "timeAuto": "시스템 따름",
+    "timeFixed": "시간 고정",
+    "presetDawn": "새벽",
+    "presetDay": "낮",
+    "presetDusk": "노을",
+    "presetNight": "밤",
+    "weatherTitle": "장면 날씨",
+    "weatherAuto": "현지 따름",
+    "weatherCustom": "날씨 지정",
+    "weatherSunny": "맑음",
+    "weatherCloudy": "구름",
+    "weatherOvercast": "흐림",
+    "weatherRainy": "비",
+    "weatherStormy": "폭풍",
+    "weatherSnowy": "눈",
+    "intensityTitle": "날씨 강도",
+    "resetAuto": "자동 복원"
   }
 }

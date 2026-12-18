@@ -1,9 +1,15 @@
 <template>
-  <div class="flex justify-center w-screen h-screen relative overflow-hidden bg-cover bg-no-repeat bg-center" :style="getBodyBg">
+  <div class="valley relative flex justify-center w-screen h-screen overflow-hidden"
+       :class="{ 'is-night': isNightTheme, 'is-paused': !active }">
+    <Landscape
+      :minute="sceneMinute"
+      :moving="active && isAutoTime"
+      :weather="displayWeather.today.iconKey"
+    />
     <!--天气动效-->
     <Weather
-      ref="WeatherRef"
-      :information="displayInformation"
+      :active="active"
+      :weather-key="displayWeather.today.weatherKey"
       :custom-weather-intensity="getCustomWeatherIntensity"
     />
     <!--信息看板-->
@@ -12,7 +18,20 @@
       :weather-location-status="weatherLocationStatus"
       :weather-permission-status="weatherPermissionStatus"
       :weather-location-loading="weatherLocationLoading"
+      :scene-panel-open="scenePanelVisible"
+      :link-box-open="linkBoxShow"
       @request-weather-location="handleRequestWeatherLocation"
+      @open-scene-panel="handleOpenScenePanel"
+      @open-settings="handleCancelScenePanel"
+    />
+    <!--右侧浮动场景设置面板-->
+    <ScenePanel
+      :visible="scenePanelVisible"
+      :draft="sceneDraft"
+      @update-draft="handleUpdateSceneDraft"
+      @reset-auto="handleResetSceneDraft"
+      @cancel="handleCancelScenePanel"
+      @save="handleSaveScenePanel"
     />
     <!--输入框-->
     <SearchInput :information="displayInformation" :is-night-theme="isNightTheme" />
@@ -27,14 +46,15 @@
 
 <script setup lang="ts">
 import InfoBoard from '@/components/InfoBoard/index.vue'
+import ScenePanel from '@/components/InfoBoard/ScenePanel.vue'
 import SearchInput from '@/components/SearchInput/index.vue'
 import Navigation from '@/components/Navigation/index.vue'
 import Battery from '@/components/Battery/index.vue'
 import LinkBox from '@/components/LinkBox/index.vue'
 import Weather from '@/components/Weather/index.vue'
-import MorningBg from '@/assets/image/bg/bg.jpg'
-import NightBg from '@/assets/image/bg/bg_night.png'
-import { ref, reactive, onMounted, onUnmounted, useTemplateRef, computed, shallowRef } from 'vue'
+import Landscape from '@/components/Landscape/index.vue'
+import { getDaylight, getSceneMinute } from '@/libs/daylight'
+import { ref, reactive, watch, onMounted, onUnmounted, useTemplateRef, computed, shallowRef } from 'vue'
 import { type INFORMATION } from '@/libs/const/index.ts'
 import {
   getWeatherData,
@@ -46,15 +66,45 @@ import {
 } from '@/libs/weather'
 import { useI18n } from 'vue-i18n'
 import { useSystemSettings } from '@/hooks/useSystemSettings'
-import { createCustomTodayWeather } from '@/libs/weatherCanvas/customWeather'
+import {
+  createCustomTodayWeather,
+  resolveCustomWeatherIntensity
+} from '@/libs/weatherCanvas/customWeather'
+import {
+  createSceneDraft,
+  resetSceneDraftToAuto,
+  resolveEffectiveScene,
+  type SceneDraft
+} from '@/libs/scene'
+import {
+  pickSceneDraftPatch,
+  type SceneDraftDirtyFlags
+} from '@/libs/systemSettingsMerge'
 import type { CustomWeatherIntensity } from '@/libs/const/type'
 
-const { t } = useI18n()
-const { systemSettings: systemDetail, init: initSystemSettings } = useSystemSettings()
+const { t, locale } = useI18n()
+const {
+  systemSettings: systemDetail,
+  init: initSystemSettings,
+  refresh: refreshSystemSettings,
+  patchSystemSettings
+} = useSystemSettings()
 
 const LinkBoxRef = useTemplateRef('LinkBoxRef')
 const NavigationRef = useTemplateRef('NavigationRef')
-const WeatherRef = useTemplateRef('WeatherRef')
+const active = shallowRef(!document.hidden)
+const now = shallowRef(new Date())
+// 独立场景草稿状态：预览阶段绝不修改 useSystemSettings 的自动保存对象。
+const scenePanelVisible = shallowRef<boolean>(false)
+const sceneDraft = ref<SceneDraft | null>(null)
+const sceneDirty = ref<SceneDraftDirtyFlags>({ time: false, weather: false })
+const effectiveScene = computed(() => resolveEffectiveScene(systemDetail.value, sceneDraft.value))
+const isAutoTime = computed(() => effectiveScene.value.themeMode === 'auto')
+const sceneMinute = computed(() => getSceneMinute(
+  effectiveScene.value.themeMode,
+  now.value.getHours() * 60 + now.value.getMinutes() + now.value.getSeconds() / 60 + now.value.getMilliseconds() / 60000,
+  effectiveScene.value.sceneFixedMinute
+))
 const timer = ref<number | null>(null)
 const linkBoxShow = ref<boolean>(false)
 const weatherLocationStatus = shallowRef<WeatherLocationStatus>('idle')
@@ -64,10 +114,8 @@ const information = reactive<INFORMATION>({
   season: '',
   week: '',
   time: {
-    hour: '00',
-    minute: '00',
-    second: '00',
-    isNight: false,
+    hour: now.value.getHours(),
+    minute: String(now.value.getMinutes()).padStart(2, '0'),
   },
   weather: {
     today: {
@@ -81,31 +129,21 @@ const information = reactive<INFORMATION>({
   }
 })
 
-// 根据主题模式切换背景；auto 模式沿用真实时间
-const isNightTheme = computed(() => {
-  if (systemDetail.value.themeMode === 'night') {
-    return true
-  }
-  if (systemDetail.value.themeMode === 'day') {
-    return false
-  }
-
-  return information.time.isNight
-})
-const getBodyBg = computed(() => {
-  return {
-    backgroundImage: `url(${ isNightTheme.value ? NightBg : MorningBg })`
-  }
-})
+const phase = computed(() => getDaylight(
+  effectiveScene.value.themeMode,
+  Number(information.time.hour),
+  effectiveScene.value.sceneFixedMinute
+))
+const isNightTheme = computed(() => phase.value === 'night' || phase.value === 'midnight')
 // 是否显示底部工具栏
 const showBottomLink = computed(() => {
   return systemDetail.value.bottomLinkShow && !linkBoxShow.value
 })
 // 页面展示用天气：自定义模式只覆盖今日图标和动效 code，不写回真实天气缓存
 const displayWeather = computed<INFORMATION['weather']>(() => {
-  if (systemDetail.value.weatherDisplayMode === 'custom') {
+  if (effectiveScene.value.weatherDisplayMode === 'custom') {
     return {
-      today: createCustomTodayWeather(systemDetail.value.customWeatherIconKey),
+      today: createCustomTodayWeather(effectiveScene.value.customWeatherIconKey),
       tomorrow: information.weather.tomorrow
     }
   }
@@ -121,50 +159,48 @@ const displayInformation = computed<INFORMATION>(() => {
   }
 })
 const getCustomWeatherIntensity = computed<CustomWeatherIntensity | undefined>(() => {
-  if (systemDetail.value.weatherDisplayMode !== 'custom') {
-    return undefined
-  }
-
-  return systemDetail.value.customWeatherIntensity
+  return resolveCustomWeatherIntensity(
+    effectiveScene.value.weatherDisplayMode,
+    effectiveScene.value.customWeatherIconKey,
+    effectiveScene.value.customWeatherIntensity
+  )
 })
 
 // 初始化
 const init = async (): Promise<void> => {
-  startTime() // 开始时间
+  if (active.value) startTime()
   queryWeatherPermissionStatus()
   getWeather() // 获取天气
   await initSystemSettings() // 初始化系统设置
 }
-// 处理标签页可见性变化,节省性能
 const handleVisibilityChange = (): void => {
-  if (document.hidden) {
-    stopTime()
-    WeatherRef.value?.pause()
-  } else {
+  active.value = !document.hidden
+  if (active.value) {
     startTime()
-    WeatherRef.value?.start()
     toRefreshList()
+  } else {
+    stopTime()
   }
 }
-// 开始时间
-const startTime = () => {
-  getTime()
-  timer.value = window.setInterval(getTime, 1000)
-}
-// 停止时间
+
 const stopTime = () => {
-  timer.value && clearInterval(timer.value)
+  if (timer.value !== null) window.clearTimeout(timer.value)
+  timer.value = null
 }
-// 获取最新时间(每秒更新)
-const getTime = (): void => {
-  const now = new Date()
+
+// 看板只显示到分钟，按下一分钟边界唤醒，避免后台恢复后时钟漂移。
+const startTime = () => {
+  stopTime()
+  now.value = new Date()
+  getTime(now.value)
+  timer.value = window.setTimeout(startTime, 60000 - now.value.getSeconds() * 1000 - now.value.getMilliseconds())
+}
+const getTime = (now: Date): void => {
   getWeek(now.getDay()) // 获取当前周
   getSeasonByMonth(now.getMonth()) // 获取当前季节
   const pad = (n: number): string => n.toString().padStart(2, '0') // 填充0
   information.time.hour = pad(now.getHours())
   information.time.minute = pad(now.getMinutes())
-  information.time.second = pad(now.getSeconds())
-  information.time.isNight = now.getHours() <= 5 || now.getHours() >= 19
 }
 // 获取当前季节
 const getSeasonByMonth = (month: number): void => {
@@ -189,6 +225,8 @@ const getWeek = (day: number): void => {
   const weekKeys = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
   information.week = t(`week.${weekKeys[day]}`)
 }
+watch(locale, () => getWeek(new Date().getDay()))
+
 // 获取天气
 const getWeather = async (): Promise<void> => {
   if (weatherLocationLoading.value) {
@@ -234,6 +272,86 @@ const handleRequestWeatherLocation = async (): Promise<void> => {
     weatherLocationLoading.value = false
   }
 }
+// 切回跟随系统时间时立即同步当前时刻，恢复平滑日月轨迹补间。
+watch(isAutoTime, (auto) => {
+  if (auto && active.value) {
+    startTime()
+  }
+})
+
+// 跨标签页设置同步到达时，仅更新当前场景面板草稿中尚未被用户改动的字段组
+watch(systemDetail, (nextSettings) => {
+  if (!scenePanelVisible.value || !sceneDraft.value) return
+  const synced = createSceneDraft(nextSettings)
+  sceneDraft.value = {
+    ...sceneDraft.value,
+    ...(sceneDirty.value.time ? {} : {
+      timeMode: synced.timeMode,
+      fixedMinute: synced.fixedMinute
+    }),
+    ...(sceneDirty.value.weather ? {} : {
+      weatherDisplayMode: synced.weatherDisplayMode,
+      customWeatherIconKey: synced.customWeatherIconKey,
+      customWeatherIntensity: synced.customWeatherIntensity
+    })
+  }
+})
+
+// 打开场景设置浮动面板并基于最新持久化配置初始化独立草稿
+const handleOpenScenePanel = async (): Promise<void> => {
+  await initSystemSettings()
+  await refreshSystemSettings()
+  if (!scenePanelVisible.value || !sceneDraft.value) {
+    sceneDraft.value = createSceneDraft(systemDetail.value)
+    sceneDirty.value = { time: false, weather: false }
+  }
+  scenePanelVisible.value = true
+}
+// 实时预览场景草稿改动，不写入持久化设置，并记录本次改动涉及的字段组
+const handleUpdateSceneDraft = (patch: Partial<SceneDraft>): void => {
+  if (!sceneDraft.value) return
+  if ('timeMode' in patch || 'fixedMinute' in patch) {
+    sceneDirty.value.time = true
+  }
+  if (
+    'weatherDisplayMode' in patch ||
+    'customWeatherIconKey' in patch ||
+    'customWeatherIntensity' in patch
+  ) {
+    sceneDirty.value.weather = true
+  }
+  sceneDraft.value = {
+    ...sceneDraft.value,
+    ...patch
+  }
+}
+// 恢复自动仅更新草稿的时间和天气为跟随模式
+const handleResetSceneDraft = (): void => {
+  if (!sceneDraft.value) return
+  sceneDirty.value = { time: true, weather: true }
+  sceneDraft.value = resetSceneDraftToAuto(sceneDraft.value)
+}
+// 取消/关闭/Esc 丢弃草稿并回到已保存场景
+const handleCancelScenePanel = (): void => {
+  scenePanelVisible.value = false
+  sceneDraft.value = null
+  sceneDirty.value = { time: false, weather: false }
+}
+// 保存时仅按改动字段组增量合并持久化，避免覆盖其他标签页的独立设置
+const handleSaveScenePanel = async (): Promise<void> => {
+  if (!sceneDraft.value) {
+    scenePanelVisible.value = false
+    return
+  }
+  const patch = pickSceneDraftPatch(systemDetail.value, sceneDraft.value, sceneDirty.value)
+  scenePanelVisible.value = false
+  sceneDraft.value = null
+  sceneDirty.value = { time: false, weather: false }
+  if (Object.keys(patch).length) {
+    await patchSystemSettings(patch)
+  }
+}
+
 // 打开linkBox弹窗
 const handleOpenLinkBox = (): void => {
   LinkBoxRef.value?.show()
@@ -254,5 +372,14 @@ onUnmounted(() => {
 })
 </script>
 <style lang="less" scoped>
-
+.valley {
+  isolation: isolate;
+  background: #448acf;
+  &.is-night {
+    background: #0a2048;
+  }
+  &.is-paused :deep(*) {
+    animation-play-state: paused !important;
+  }
+}
 </style>

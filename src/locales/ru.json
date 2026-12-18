@@ -9,7 +9,8 @@
     "close": "Закрыть",
     "upload": "Загрузить",
     "download": "Скачать",
-    "category": "Категория"
+    "category": "Категория",
+    "cancel": "Отмена"
   },
   "form": {
     "name": "Название",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "Конфиденциальность",
     "weatherLocationPrivacy": "Геолокация используется только для местной погоды и ни для чего другого.",
     "weatherPermissionAuthorizedShort": "Разрешено",
-    "weatherPermissionUnauthorizedShort": "Нет доступа"
+    "weatherPermissionUnauthorizedShort": "Нет доступа",
+    "sceneAndWeather": "Сцена и погода",
+    "openSceneSettings": "Настройка сцены"
   },
   "weatherCode": {
     "100": "Ясно",
@@ -254,5 +257,27 @@
       "specialItems": "Особые предметы",
       "tools": "Инструменты"
     }
+  },
+  "scene": {
+    "title": "Настройка сцены",
+    "entryHint": "Время и погода",
+    "timeTitle": "Время сцены",
+    "timeAuto": "По системе",
+    "timeFixed": "Задать время",
+    "presetDawn": "Рассвет",
+    "presetDay": "День",
+    "presetDusk": "Закат",
+    "presetNight": "Ночь",
+    "weatherTitle": "Погода сцены",
+    "weatherAuto": "Местная",
+    "weatherCustom": "Выбрать погоду",
+    "weatherSunny": "Ясно",
+    "weatherCloudy": "Облачно",
+    "weatherOvercast": "Пасмурно",
+    "weatherRainy": "Дождь",
+    "weatherStormy": "Гроза",
+    "weatherSnowy": "Снег",
+    "intensityTitle": "Интенсивность",
+    "resetAuto": "Авто"
   }
 }

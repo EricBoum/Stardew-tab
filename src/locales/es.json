@@ -9,7 +9,8 @@
     "close": "Cerrar",
     "upload": "Subir",
     "download": "Descargar",
-    "category": "Categoría"
+    "category": "Categoría",
+    "cancel": "Cancelar"
   },
   "form": {
     "name": "Nombre",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "Privacidad",
     "weatherLocationPrivacy": "La ubicación solo se usa para obtener el clima local y no para otros fines.",
     "weatherPermissionAuthorizedShort": "Autorizado",
-    "weatherPermissionUnauthorizedShort": "Sin autorizar"
+    "weatherPermissionUnauthorizedShort": "Sin autorizar",
+    "sceneAndWeather": "Escena y clima",
+    "openSceneSettings": "Ajustes de escena"
   },
   "weatherCode": {
     "100": "Soleado",
@@ -254,5 +257,27 @@
       "specialItems": "Objetos especiales",
       "tools": "Herramientas"
     }
+  },
+  "scene": {
+    "title": "Ajustes de escena",
+    "entryHint": "Ajustar hora y clima",
+    "timeTitle": "Hora",
+    "timeAuto": "Sistema",
+    "timeFixed": "Hora fija",
+    "presetDawn": "Alba",
+    "presetDay": "Día",
+    "presetDusk": "Ocaso",
+    "presetNight": "Noche",
+    "weatherTitle": "Clima",
+    "weatherAuto": "Local",
+    "weatherCustom": "Elegir clima",
+    "weatherSunny": "Soleado",
+    "weatherCloudy": "Nublado",
+    "weatherOvercast": "Cubierto",
+    "weatherRainy": "Lluvia",
+    "weatherStormy": "Tormenta",
+    "weatherSnowy": "Nieve",
+    "intensityTitle": "Intensidad",
+    "resetAuto": "Automático"
   }
 }

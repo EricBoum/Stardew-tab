@@ -163,6 +163,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  hideSickle.cancel()
   cleanupInput()
 })
 </script>

@@ -3,13 +3,14 @@ import type { CanvasFrame, CanvasSize, WeatherEffectController } from './types'
 interface CanvasLoopOptions {
   autoStart?: boolean;
   clearBeforeDraw?: boolean;
-  maxDpr?: number;
   onFrame: (context: CanvasRenderingContext2D, size: CanvasSize, frame: CanvasFrame) => void;
   onResize?: (context: CanvasRenderingContext2D, size: CanvasSize) => void;
 }
 
 const BASE_FRAME_DURATION = 1000 / 60
-const MAX_SPEED_DELTA = 2
+const FRAME_INTERVAL = 1000 / 30
+const MAX_SPEED_DELTA = 3
+const MAX_PIXELS = 1920 * 1080
 
 export const createCanvasLoop = (
   canvas: HTMLCanvasElement,
@@ -23,7 +24,6 @@ export const createCanvasLoop = (
   const config = {
     autoStart: true,
     clearBeforeDraw: true,
-    maxDpr: 2,
     ...options
   }
 
@@ -36,11 +36,13 @@ export const createCanvasLoop = (
   let running = false
   let destroyed = false
   let lastFrameTime = 0
+  let nextFrameTime = 0
 
   const resize = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, config.maxDpr)
     const width = window.innerWidth
     const height = window.innerHeight
+    // 像素雨雪无需按 Retina 倍率绘制，大屏也限制在约 2MP。
+    const dpr = Math.min(1, Math.sqrt(MAX_PIXELS / (width * height)))
 
     size = {width, height, dpr}
     canvas.width = Math.round(width * dpr)
@@ -56,6 +58,11 @@ export const createCanvasLoop = (
     if (!running || destroyed) {
       return
     }
+    rafId = requestAnimationFrame(loop)
+    if (now + 0.5 < nextFrameTime) return
+
+    // 保留刷新间隔的余量，避免高刷屏和计时误差降低实际帧率。
+    nextFrameTime = Math.max(nextFrameTime + FRAME_INTERVAL, now + FRAME_INTERVAL / 2)
     const elapsed = now - lastFrameTime
     const frame: CanvasFrame = {
       delta: Math.min(elapsed / BASE_FRAME_DURATION, MAX_SPEED_DELTA),
@@ -68,7 +75,6 @@ export const createCanvasLoop = (
       context.clearRect(0, 0, size.width, size.height)
     }
     options.onFrame(context, size, frame)
-    rafId = requestAnimationFrame(loop)
   }
 
   const controller: WeatherEffectController = {
@@ -78,6 +84,7 @@ export const createCanvasLoop = (
       }
       running = true
       lastFrameTime = performance.now()
+      nextFrameTime = lastFrameTime + FRAME_INTERVAL
       rafId = requestAnimationFrame(loop)
     },
     pause() {

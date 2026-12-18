@@ -24,13 +24,13 @@ export interface SnowOptions {
   scaleCountWithViewport: boolean;   // 默认 true
 }
 
-interface SnowPixel {
-  x: number;
-  y: number;
-  size: number;
-  opacity: number;
-  color: string;
-}
+/** 雪花微弱蓝灰阴影：在浅色晴空与云海上托出像素轮廓，在夜空下自然融入 */
+const SNOW_SHADOW_COLOR = '#5478a6'
+/** 雪花主体柔和纯白色，避免夜间刺眼 */
+const SNOW_BODY_COLOR = '#f7fbff'
+
+/** 雪花层级：0 远处微点、1 中景方粒、2 中大十字雪花、3 前景大雪花 */
+type SnowTier = 0 | 1 | 2 | 3
 
 export const createSnowEffect = (
   canvas: HTMLCanvasElement,
@@ -65,6 +65,7 @@ export const createSnowEffect = (
     dpr: 1
   }
   let flakes: Snowflake[] = []
+  const visibleFlakes: Snowflake[] = []
 
   /* ---------- 雪花类 ---------- */
   class Snowflake {
@@ -75,8 +76,13 @@ export const createSnowEffect = (
     phase = 0
     swaySpeed = 0
     opacity = 0
+    shadowAlpha = 0
     isForeground = false
-    pixels: SnowPixel[] = []
+    tier: SnowTier = 0
+    spanX = 1
+    spanY = 1
+    drawX = 0
+    drawY = 0
 
     constructor(spawnRandomY = false) {
       this.reset(spawnRandomY)
@@ -86,44 +92,64 @@ export const createSnowEffect = (
       this.isForeground = Math.random() < options.foregroundRatio
       const sizeMultiplier = this.isForeground ? options.foregroundSizeMultiplier : 1
       const speedMultiplier = this.isForeground ? options.foregroundSpeedMultiplier : 1
+      const baseSize = rand(options.minSize, options.maxSize)
+      const sizeRange = options.maxSize - options.minSize
+      const depth = sizeRange > 0 ? (baseSize - options.minSize) / sizeRange : 0.5
 
-      this.size = Math.max(1, Math.round(rand(options.minSize, options.maxSize) * sizeMultiplier))
+      this.size = Math.max(1, Math.round(baseSize * sizeMultiplier))
       this.x = Math.random() * canvasSize.width
       this.y = randomY ? Math.random() * canvasSize.height : -this.size * 3
       this.speed = rand(options.minSpeed, options.maxSpeed) * speedMultiplier
       this.phase = Math.random() * Math.PI * 2
       this.swaySpeed = this.isForeground ? rand(0.002, 0.006) : rand(0.003, 0.008)
-      this.opacity = Math.min(1, rand(0.5, 0.92) + ( this.isForeground ? 0.08 : 0 ))
-      this.generatePixels()
+      this.tier = this.resolveTier(depth)
+      this.configureVisuals()
     }
 
-    addPixel(x: number, y: number, size: number, opacity: number, color = '#ffffff') {
-      this.pixels.push({x, y, size, opacity, color})
-    }
-
-    generatePixels() {
-      this.pixels = []
-      const unit = this.getPixelUnit()
-
-      this.addPixel(0, 0, unit, 1)
-
-      if (this.size >= 3 && Math.random() > 0.58) {
-        this.addPixel(unit, unit, 1, 0.35, '#dff4ff')
-      }
-
-      if (this.isForeground && this.size >= 4 && Math.random() > 0.45) {
-        this.addPixel(0, unit, 1, 0.32, '#eefaff')
-      }
-    }
-
-    getPixelUnit() {
+    resolveTier(depth: number): SnowTier {
       if (this.isForeground) {
-        if (this.size >= 7) {
-          return 3
-        }
-        return this.size >= 4 ? 2 : 1
+        if (depth >= 0.72 && this.size >= 5) return 3
+        if (depth >= 0.28 && this.size >= 3) return 2
+        return 1
       }
-      return this.size >= 5 ? 2 : 1
+
+      // 中雪无近景配比时，让少量最大尺寸雪花呈现出清晰的像素雪花轮廓。
+      if (options.foregroundRatio === 0 && options.maxSize >= 4 && depth >= 0.93) {
+        return 3
+      }
+
+      // 强降雪通过 foregroundRatio 自动收紧远中景大粒比例，保留大量远处小雪避免糊屏。
+      const lightShift = options.maxSize <= 3 ? 0.08 : 0
+      const farCutoff = Math.min(0.58, 0.36 + options.foregroundRatio * 0.9 + lightShift)
+      const midCutoff = Math.min(0.88, 0.76 + options.foregroundRatio * 0.45 + lightShift * 0.75)
+
+      if (depth < farCutoff) return 0
+      if (depth < midCutoff) return 1
+      return 2
+    }
+
+    configureVisuals() {
+      if (this.tier === 0) {
+        this.opacity = rand(0.42, 0.66)
+        this.shadowAlpha = 0
+        this.spanX = 1
+        this.spanY = 1
+      } else if (this.tier === 1) {
+        this.opacity = rand(0.7, 0.88)
+        this.shadowAlpha = this.opacity * 0.54
+        this.spanX = 3
+        this.spanY = 3
+      } else if (this.tier === 2) {
+        this.opacity = rand(0.78, 0.92)
+        this.shadowAlpha = this.opacity * 0.58
+        this.spanX = 3
+        this.spanY = 4
+      } else {
+        this.opacity = rand(0.84, 0.96)
+        this.shadowAlpha = this.opacity * 0.58
+        this.spanX = 5
+        this.spanY = 6
+      }
     }
 
     update(delta: number) {
@@ -134,18 +160,6 @@ export const createSnowEffect = (
       if (this.y - boundary > canvasSize.height || this.x + boundary < 0 || this.x - boundary > canvasSize.width) {
         this.reset()
       }
-    }
-
-    draw() {
-      ctx.save()
-      const baseX = Math.round(this.x)
-      const baseY = Math.round(this.y)
-      this.pixels.forEach(pixel => {
-        ctx.globalAlpha = this.opacity * pixel.opacity
-        ctx.fillStyle = pixel.color
-        ctx.fillRect(baseX + pixel.x, baseY + pixel.y, pixel.size, pixel.size)
-      })
-      ctx.restore()
     }
   }
 
@@ -162,10 +176,71 @@ export const createSnowEffect = (
       clampFlakeCount()
     },
     onFrame: (_, __, frame) => {
-      flakes.forEach(f => {
-        f.update(frame.delta)
-        f.draw()
-      })
+      const width = canvasSize.width
+      const height = canvasSize.height
+      const edgePadding = 1 / canvasSize.dpr
+
+      visibleFlakes.length = 0
+      let hasShadow = false
+      for (let i = 0; i < flakes.length; i++) {
+        const flake = flakes[i]
+        flake.update(frame.delta)
+        const x = Math.round(flake.x)
+        const y = Math.round(flake.y)
+        if (x + flake.spanX + edgePadding >= 0 && x - edgePadding <= width && y + flake.spanY + edgePadding >= 0 && y - edgePadding <= height) {
+          flake.drawX = x
+          flake.drawY = y
+          if (flake.tier > 0) hasShadow = true
+          visibleFlakes.push(flake)
+        }
+      }
+
+      if (visibleFlakes.length === 0) return
+
+      // 全帧仅保存与恢复一次画布状态，并按阴影与主体分批设置填充色。
+      ctx.save()
+
+      if (hasShadow) {
+        ctx.fillStyle = SNOW_SHADOW_COLOR
+        for (let i = 0; i < visibleFlakes.length; i++) {
+          const flake = visibleFlakes[i]
+          if (flake.tier === 0) continue
+          ctx.globalAlpha = flake.shadowAlpha
+          const x = flake.drawX
+          const y = flake.drawY
+          if (flake.tier === 1) {
+            ctx.fillRect(x + 1, y + 1, 2, 2)
+          } else if (flake.tier === 2) {
+            ctx.fillRect(x, y + 2, 3, 1)
+            ctx.fillRect(x + 1, y + 3, 1, 1)
+          } else {
+            ctx.fillRect(x + 1, y + 1, 3, 3)
+            ctx.fillRect(x, y + 3, 5, 1)
+            ctx.fillRect(x + 2, y + 5, 1, 1)
+          }
+        }
+      }
+
+      ctx.fillStyle = SNOW_BODY_COLOR
+      for (let i = 0; i < visibleFlakes.length; i++) {
+        const flake = visibleFlakes[i]
+        ctx.globalAlpha = flake.opacity
+        const x = flake.drawX
+        const y = flake.drawY
+        if (flake.tier === 0) {
+          ctx.fillRect(x, y, 1, 1)
+        } else if (flake.tier === 1) {
+          ctx.fillRect(x, y, 2, 2)
+        } else if (flake.tier === 2) {
+          ctx.fillRect(x + 1, y, 1, 3)
+          ctx.fillRect(x, y + 1, 3, 1)
+        } else {
+          ctx.fillRect(x + 2, y, 1, 5)
+          ctx.fillRect(x, y + 2, 5, 1)
+        }
+      }
+
+      ctx.restore()
     }
   })
   canvasLoop.start()
@@ -181,6 +256,7 @@ export const createSnowEffect = (
     destroy() {
       canvasLoop.destroy()
       flakes = []
+      visibleFlakes.length = 0
     },
   }
 
@@ -213,7 +289,7 @@ export const createSnowEffect = (
   function getViewportDensityScale() {
     const baseArea = 1440 * 900
     const areaScale = canvasSize.width * canvasSize.height / baseArea
-    return Math.min(Math.max(areaScale, 0.9), 1.75)
+    return Math.min(Math.max(areaScale, 0.6), 1)
   }
 
 }

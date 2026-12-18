@@ -1,8 +1,21 @@
 import DEFAULT_LINK_LIST from '@/assets/json/link.json'
 import COMMON_LINK_LIST from '@/assets/json/commonly.json'
+import defaultWikiIcon from '@/assets/image/icon-library/artifacts/dwarf-scroll-i.png'
 import { COMMON_LINK_LIST_KEY, LINK_LIST_KEY } from '@/libs/const/index.ts'
 import { readLinkStorageValue, writeLinkStorageValue } from '@/libs/db/linkRepository'
 import type { LINK_ITEM_TYPE, TAB_ITEM } from '@/libs/const/type'
+
+// 旧版默认 wiki 外链在部分网络环境下易加载失败，默认常用项改用单独静态引入的本地图标（不触发整套内置图标库加载）
+const LEGACY_WIKI_FAVICON_URL = 'https://stardewvalleywiki.com/mediawiki/extensions/StardewValley/images/favicon.png'
+const DEFAULT_COMMON_LINK_LIST: LINK_ITEM_TYPE[] = (COMMON_LINK_LIST as LINK_ITEM_TYPE[]).map((item) => {
+  if (item.logo === LEGACY_WIKI_FAVICON_URL) {
+    return {
+      ...item,
+      logo: defaultWikiIcon
+    }
+  }
+  return item
+})
 
 // 防抖
 export const debounce = (fn: Function, delay: number = 300) => {
@@ -26,7 +39,7 @@ export const debounce = (fn: Function, delay: number = 300) => {
 
 // 获取常用快捷链接
 export const getCommonLinkData = async (): Promise<LINK_ITEM_TYPE[]> => {
-  return readLinkStorageValue<LINK_ITEM_TYPE[]>(COMMON_LINK_LIST_KEY, COMMON_LINK_LIST as LINK_ITEM_TYPE[])
+  return readLinkStorageValue<LINK_ITEM_TYPE[]>(COMMON_LINK_LIST_KEY, DEFAULT_COMMON_LINK_LIST)
 }
 // 批量替换常用快捷链接数据
 export const replaceCommonLinkListData = async (data: LINK_ITEM_TYPE[]) => {

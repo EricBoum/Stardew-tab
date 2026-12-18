@@ -9,7 +9,8 @@
     "close": "Close",
     "upload": "Upload",
     "download": "Download",
-    "category": "Category"
+    "category": "Category",
+    "cancel": "Cancel"
   },
   "form": {
     "name": "Name",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "Privacy",
     "weatherLocationPrivacy": "Location is used only to fetch local weather and never for anything else.",
     "weatherPermissionAuthorizedShort": "Allowed",
-    "weatherPermissionUnauthorizedShort": "Not Allowed"
+    "weatherPermissionUnauthorizedShort": "Not Allowed",
+    "sceneAndWeather": "Scene & Weather",
+    "openSceneSettings": "Scene Settings"
   },
   "weatherCode": {
     "100": "Sunny",
@@ -254,5 +257,27 @@
       "specialItems": "Special Items",
       "tools": "Tools"
     }
+  },
+  "scene": {
+    "title": "Scene Settings",
+    "entryHint": "Adjust time & weather",
+    "timeTitle": "Scene Time",
+    "timeAuto": "Local Time",
+    "timeFixed": "Fixed Time",
+    "presetDawn": "Dawn",
+    "presetDay": "Day",
+    "presetDusk": "Dusk",
+    "presetNight": "Night",
+    "weatherTitle": "Scene Weather",
+    "weatherAuto": "Local",
+    "weatherCustom": "Custom",
+    "weatherSunny": "Sunny",
+    "weatherCloudy": "Cloudy",
+    "weatherOvercast": "Overcast",
+    "weatherRainy": "Rainy",
+    "weatherStormy": "Stormy",
+    "weatherSnowy": "Snowy",
+    "intensityTitle": "Intensity",
+    "resetAuto": "Use Auto"
   }
 }

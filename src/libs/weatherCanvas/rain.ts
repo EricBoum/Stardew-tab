@@ -14,6 +14,16 @@ export interface RainOptions {
   groundHeight: number;       // 默认 0
 }
 
+/** 雨丝冷色暗边：在浅色晴空与云海上提供清晰对比，在夜空下自然融入 */
+const RAIN_SHADOW_COLOR = '#345e87'
+/** 雨丝柔和亮面：在暗山与夜空下提供细腻水光，避免强雨发白刺眼 */
+const RAIN_HIGHLIGHT_COLOR = '#e6f7ff'
+/** 水花主体与反光色 */
+const SPLASH_BODY_COLOR = '#7eb6cc'
+const SPLASH_HIGHLIGHT_COLOR = '#e6f7ff'
+/** 最小冷色描边宽度，防止小雨/中雨在浅色背景因亚像素过细而丢失轮廓 */
+const MIN_SHADOW_LINE_WIDTH = 0.75
+
 export const createRainEffect = (
   canvas: HTMLCanvasElement,
   userOptions: Partial<RainOptions> = {}
@@ -40,6 +50,8 @@ export const createRainEffect = (
   }
   let raindrops: Raindrop[] = []
   let splashes: Splash[] = []
+  const visibleDrops: Raindrop[] = []
+  const visibleSplashes: Splash[] = []
 
   /* ---------- 数据结构 ---------- */
   class Raindrop {
@@ -50,6 +62,7 @@ export const createRainEffect = (
     thickness = 0
     opacity = 0
     angle = 0
+    drawWidth = 0
 
     constructor(seedRandomY = false) {
       this.reset(seedRandomY)
@@ -61,7 +74,7 @@ export const createRainEffect = (
       this.length = Math.random() * 20 + 10
       this.speed = Math.random() * 8 + 5
       this.thickness = Math.random() * 2 + 1
-      this.opacity = Math.random() * 0.6 + 0.4
+      this.opacity = Math.random() * 0.4 + 0.24
       this.angle = Math.random() * 0.1 - 0.05
     }
 
@@ -81,30 +94,6 @@ export const createRainEffect = (
         splashes.push(new Splash(this.x, canvasSize.height - options.groundHeight))
       }
     }
-
-    draw() {
-      ctx.save()
-      ctx.globalAlpha = this.opacity
-      ctx.strokeStyle = '#87CEEB'
-      ctx.lineWidth = this.thickness * options.dropSizeMultiplier
-      ctx.lineCap = 'round'
-
-      ctx.beginPath()
-      ctx.moveTo(this.x, this.y)
-      ctx.lineTo(this.x + options.windForce * 2, this.y + this.length)
-      ctx.stroke()
-
-      // 高光
-      ctx.globalAlpha = this.opacity * 0.3
-      ctx.strokeStyle = '#E0F6FF'
-      ctx.lineWidth = this.thickness * options.dropSizeMultiplier * 0.3
-      ctx.beginPath()
-      ctx.moveTo(this.x - 0.5, this.y)
-      ctx.lineTo(this.x - 0.5 + options.windForce * 2, this.y + this.length)
-      ctx.stroke()
-
-      ctx.restore()
-    }
   }
 
   class Splash {
@@ -115,6 +104,9 @@ export const createRainEffect = (
     life = 1
     decay = Math.random() * 0.02 + 0.01
     size = Math.random() * 3 + 1
+    drawX = 0
+    drawY = 0
+    drawSize = 1
 
     constructor(x: number, y: number) {
       this.x = x
@@ -126,26 +118,8 @@ export const createRainEffect = (
     update(delta: number) {
       this.x += this.vx * delta
       this.y += this.vy * delta
-      this.vy += 0.1 * delta // gravity
+      this.vy += 0.1 * delta // 重力加速度
       this.life -= this.decay * delta
-    }
-
-    draw() {
-      if (this.life <= 0) return
-      ctx.save()
-      ctx.globalAlpha = this.life * 0.8
-      ctx.fillStyle = '#B0E0E6'
-      const pixelSize = Math.max(1, Math.round(this.size * this.life))
-      const x = Math.round(this.x)
-      const y = Math.round(this.y)
-      ctx.fillRect(x, y, pixelSize, pixelSize)
-
-      if (pixelSize > 1) {
-        ctx.globalAlpha = this.life * 0.35
-        ctx.fillStyle = '#E0F6FF'
-        ctx.fillRect(x - pixelSize, y + pixelSize, pixelSize * 2, 1)
-      }
-      ctx.restore()
     }
   }
 
@@ -157,16 +131,97 @@ export const createRainEffect = (
       canvasSize = size
     },
     onFrame: (_, __, frame) => {
-      raindrops.forEach(d => {
-        d.update(frame.delta)
-        d.draw()
-      })
+      const windDx = options.windForce * 2
+      const width = canvasSize.width
+      const height = canvasSize.height
+      const sizeMul = options.dropSizeMultiplier
+      // 浏览器抗锯齿可能超出几何边界，按实际画布像素留出一像素余量。
+      const edgePadding = 1 / canvasSize.dpr
 
-      splashes = splashes.filter(s => {
-        s.update(frame.delta)
-        s.draw()
-        return s.life > 0
-      })
+      visibleDrops.length = 0
+      for (let i = 0; i < raindrops.length; i++) {
+        const drop = raindrops[i]
+        drop.update(frame.delta)
+        const shadowWidth = Math.max(MIN_SHADOW_LINE_WIDTH, drop.thickness * sizeMul)
+        const margin = shadowWidth * 0.5 + edgePadding
+        const minX = Math.min(drop.x, drop.x + windDx) - 0.5 - margin
+        const maxX = Math.max(drop.x, drop.x + windDx) + margin
+        if (maxX >= 0 && minX <= width && drop.y + drop.length + margin >= 0 && drop.y - margin <= height) {
+          drop.drawWidth = shadowWidth
+          visibleDrops.push(drop)
+        }
+      }
+
+      visibleSplashes.length = 0
+      let aliveCount = 0
+      for (let i = 0; i < splashes.length; i++) {
+        const splash = splashes[i]
+        splash.update(frame.delta)
+        if (splash.life > 0) {
+          splashes[aliveCount++] = splash
+          const pixelSize = Math.max(1, Math.round(splash.size * splash.life))
+          const x = Math.round(splash.x)
+          const y = Math.round(splash.y)
+          const left = pixelSize > 1 ? x - pixelSize : x
+          const right = x + pixelSize
+          const bottom = pixelSize > 1 ? y + pixelSize + 1 : y + pixelSize
+          if (right > 0 && left < width && bottom > 0 && y < height) {
+            splash.drawX = x
+            splash.drawY = y
+            splash.drawSize = pixelSize
+            visibleSplashes.push(splash)
+          }
+        }
+      }
+      splashes.length = aliveCount
+
+      ctx.save()
+      ctx.lineCap = 'round'
+
+      if (visibleDrops.length > 0) {
+        // 按冷色暗边与柔和亮面分两批设置描边颜色，避免每根雨滴反复切换画笔样式。
+        ctx.strokeStyle = RAIN_SHADOW_COLOR
+        for (let i = 0; i < visibleDrops.length; i++) {
+          const drop = visibleDrops[i]
+          ctx.globalAlpha = drop.opacity * 0.78
+          ctx.lineWidth = drop.drawWidth
+          ctx.beginPath()
+          ctx.moveTo(drop.x, drop.y)
+          ctx.lineTo(drop.x + windDx, drop.y + drop.length)
+          ctx.stroke()
+        }
+
+        ctx.strokeStyle = RAIN_HIGHLIGHT_COLOR
+        for (let i = 0; i < visibleDrops.length; i++) {
+          const drop = visibleDrops[i]
+          ctx.globalAlpha = drop.opacity * 0.64
+          ctx.lineWidth = drop.drawWidth * 0.54
+          ctx.beginPath()
+          ctx.moveTo(drop.x - 0.5, drop.y)
+          ctx.lineTo(drop.x - 0.5 + windDx, drop.y + drop.length)
+          ctx.stroke()
+        }
+      }
+
+      if (visibleSplashes.length > 0) {
+        ctx.fillStyle = SPLASH_BODY_COLOR
+        for (let i = 0; i < visibleSplashes.length; i++) {
+          const splash = visibleSplashes[i]
+          ctx.globalAlpha = splash.life * 0.42
+          ctx.fillRect(splash.drawX, splash.drawY, splash.drawSize, splash.drawSize)
+        }
+
+        ctx.fillStyle = SPLASH_HIGHLIGHT_COLOR
+        for (let i = 0; i < visibleSplashes.length; i++) {
+          const splash = visibleSplashes[i]
+          if (splash.drawSize > 1) {
+            ctx.globalAlpha = splash.life * 0.18
+            ctx.fillRect(splash.drawX - splash.drawSize, splash.drawY + splash.drawSize, splash.drawSize * 2, 1)
+          }
+        }
+      }
+
+      ctx.restore()
       trimSplashes()
     }
   })
@@ -188,6 +243,8 @@ export const createRainEffect = (
       canvasLoop.destroy()
       raindrops = []
       splashes = []
+      visibleDrops.length = 0
+      visibleSplashes.length = 0
     },
   }
 

@@ -39,7 +39,7 @@
         :title="icon.name"
         @click="emit('select', icon)"
       >
-        <img class="icon-library-image" :src="icon.src" :alt="icon.name">
+        <img class="icon-library-image" loading="lazy" :src="icon.src" :alt="icon.name">
         <span class="icon-library-name">{{ icon.name }}</span>
       </button>
       <div v-if="filteredIcons.length === 0" class="icon-library-empty">

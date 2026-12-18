@@ -9,7 +9,8 @@
     "close": "Stäng",
     "upload": "Ladda upp",
     "download": "Ladda ner",
-    "category": "Kategori"
+    "category": "Kategori",
+    "cancel": "Avbryt"
   },
   "form": {
     "name": "Namn",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "Integritet",
     "weatherLocationPrivacy": "Plats används endast för att hämta lokalt väder och aldrig till något annat.",
     "weatherPermissionAuthorizedShort": "Tillåten",
-    "weatherPermissionUnauthorizedShort": "Inte tillåten"
+    "weatherPermissionUnauthorizedShort": "Inte tillåten",
+    "sceneAndWeather": "Scen & väder",
+    "openSceneSettings": "Sceninställningar"
   },
   "weatherCode": {
     "100": "Soligt",
@@ -254,5 +257,27 @@
       "specialItems": "Specialföremål",
       "tools": "Verktyg"
     }
+  },
+  "scene": {
+    "title": "Sceninställningar",
+    "entryHint": "Justera tid och väder",
+    "timeTitle": "Scentid",
+    "timeAuto": "Följ system",
+    "timeFixed": "Fast tid",
+    "presetDawn": "Gryning",
+    "presetDay": "Dag",
+    "presetDusk": "Skymning",
+    "presetNight": "Natt",
+    "weatherTitle": "Scenväder",
+    "weatherAuto": "Lokalt",
+    "weatherCustom": "Välj väder",
+    "weatherSunny": "Soligt",
+    "weatherCloudy": "Molnigt",
+    "weatherOvercast": "Mulet",
+    "weatherRainy": "Regn",
+    "weatherStormy": "Storm",
+    "weatherSnowy": "Snö",
+    "intensityTitle": "Intensitet",
+    "resetAuto": "Återställ"
   }
 }

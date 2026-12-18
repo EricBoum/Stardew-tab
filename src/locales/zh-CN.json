@@ -9,7 +9,8 @@
     "close": "关闭",
     "upload": "上传",
     "download": "下载",
-    "category": "分类"
+    "category": "分类",
+    "cancel": "取消"
   },
   "form": {
     "name": "名称",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "隐私说明",
     "weatherLocationPrivacy": "定位仅用于获取本地天气，不会作其他用途。",
     "weatherPermissionAuthorizedShort": "已授权",
-    "weatherPermissionUnauthorizedShort": "未授权"
+    "weatherPermissionUnauthorizedShort": "未授权",
+    "sceneAndWeather": "场景与天气",
+    "openSceneSettings": "场景设置"
   },
   "weatherCode": {
     "100": "晴",
@@ -254,5 +257,27 @@
       "specialItems": "特殊物品",
       "tools": "工具"
     }
+  },
+  "scene": {
+    "title": "场景设置",
+    "entryHint": "调整时间与天气",
+    "timeTitle": "场景时间",
+    "timeAuto": "跟随系统",
+    "timeFixed": "固定时间",
+    "presetDawn": "清晨",
+    "presetDay": "白天",
+    "presetDusk": "黄昏",
+    "presetNight": "夜晚",
+    "weatherTitle": "场景天气",
+    "weatherAuto": "跟随当地",
+    "weatherCustom": "指定天气",
+    "weatherSunny": "晴天",
+    "weatherCloudy": "多云",
+    "weatherOvercast": "阴天",
+    "weatherRainy": "雨天",
+    "weatherStormy": "暴风雨",
+    "weatherSnowy": "雪天",
+    "intensityTitle": "天气强度",
+    "resetAuto": "恢复自动"
   }
 }

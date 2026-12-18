@@ -22,7 +22,7 @@ export interface SearchEngine {
 
 export type WeatherDisplayMode = 'real' | 'custom'
 export type CustomWeatherIntensity = 'light' | 'medium' | 'heavy' | 'extreme'
-export type ThemeMode = 'auto' | 'day' | 'night'
+export type ThemeMode = 'auto' | 'day' | 'night' | 'fixed'
 export type SearchOpenMode = 'newTab' | 'currentTab'
 
 export interface LINK_ITEM_TYPE {
@@ -51,6 +51,7 @@ export interface SYSTEM_SETTING {
   bottomLinkShow: boolean;
   batteryShow: boolean;
   themeMode: ThemeMode;
+  sceneFixedMinute: number;
   searchOpenMode: SearchOpenMode;
   weatherDisplayMode: WeatherDisplayMode;
   customWeatherIconKey: WeatherIconKey;

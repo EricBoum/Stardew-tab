@@ -9,7 +9,8 @@
     "close": "Kapat",
     "upload": "Yükle",
     "download": "İndir",
-    "category": "Kategori"
+    "category": "Kategori",
+    "cancel": "İptal"
   },
   "form": {
     "name": "İsim",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "Gizlilik",
     "weatherLocationPrivacy": "Konum yalnızca yerel hava durumunu almak için kullanılır, başka hiçbir amaçla kullanılmaz.",
     "weatherPermissionAuthorizedShort": "İzinli",
-    "weatherPermissionUnauthorizedShort": "İzinsiz"
+    "weatherPermissionUnauthorizedShort": "İzinsiz",
+    "sceneAndWeather": "Sahne ve Hava",
+    "openSceneSettings": "Sahne Ayarları"
   },
   "weatherCode": {
     "100": "Güneşli",
@@ -254,5 +257,27 @@
       "specialItems": "Özel eşyalar",
       "tools": "Araçlar"
     }
+  },
+  "scene": {
+    "title": "Sahne Ayarları",
+    "entryHint": "Saat ve havayı ayarla",
+    "timeTitle": "Sahne Saati",
+    "timeAuto": "Sistem Saati",
+    "timeFixed": "Sabit Saat",
+    "presetDawn": "Şafak",
+    "presetDay": "Gündüz",
+    "presetDusk": "Akşam",
+    "presetNight": "Gece",
+    "weatherTitle": "Sahne Havası",
+    "weatherAuto": "Yerel Hava",
+    "weatherCustom": "Hava Seç",
+    "weatherSunny": "Güneşli",
+    "weatherCloudy": "Parçalı",
+    "weatherOvercast": "Kapalı",
+    "weatherRainy": "Yağmur",
+    "weatherStormy": "Fırtına",
+    "weatherSnowy": "Kar",
+    "intensityTitle": "Yoğunluk",
+    "resetAuto": "Otomatik"
   }
 }

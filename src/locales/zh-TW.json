@@ -9,7 +9,8 @@
     "close": "關閉",
     "upload": "上傳",
     "download": "下載",
-    "category": "分類"
+    "category": "分類",
+    "cancel": "取消"
   },
   "form": {
     "name": "名稱",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "隱私說明",
     "weatherLocationPrivacy": "定位僅用於取得本地天氣，不會作其他用途。",
     "weatherPermissionAuthorizedShort": "已授權",
-    "weatherPermissionUnauthorizedShort": "未授權"
+    "weatherPermissionUnauthorizedShort": "未授權",
+    "sceneAndWeather": "場景與天氣",
+    "openSceneSettings": "場景設定"
   },
   "weatherCode": {
     "100": "晴",
@@ -254,5 +257,27 @@
       "specialItems": "特殊物品",
       "tools": "工具"
     }
+  },
+  "scene": {
+    "title": "場景設定",
+    "entryHint": "調整時間與天氣",
+    "timeTitle": "場景時間",
+    "timeAuto": "跟隨系統",
+    "timeFixed": "固定時間",
+    "presetDawn": "清晨",
+    "presetDay": "白天",
+    "presetDusk": "黃昏",
+    "presetNight": "夜晚",
+    "weatherTitle": "場景天氣",
+    "weatherAuto": "跟隨當地",
+    "weatherCustom": "指定天氣",
+    "weatherSunny": "晴天",
+    "weatherCloudy": "多雲",
+    "weatherOvercast": "陰天",
+    "weatherRainy": "雨天",
+    "weatherStormy": "暴風雨",
+    "weatherSnowy": "雪天",
+    "intensityTitle": "天氣強度",
+    "resetAuto": "恢復自動"
   }
 }

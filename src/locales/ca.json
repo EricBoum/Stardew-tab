@@ -9,7 +9,8 @@
     "close": "Tanca",
     "upload": "Puja",
     "download": "Baixa",
-    "category": "Categoria"
+    "category": "Categoria",
+    "cancel": "Cancel·la"
   },
   "form": {
     "name": "Nom",
@@ -141,7 +142,9 @@
     "weatherLocationPrivacyTitle": "Privadesa",
     "weatherLocationPrivacy": "La ubicació només s’utilitza per obtenir el temps local i no per a cap altre ús.",
     "weatherPermissionAuthorizedShort": "Autoritzat",
-    "weatherPermissionUnauthorizedShort": "No autoritzat"
+    "weatherPermissionUnauthorizedShort": "No autoritzat",
+    "sceneAndWeather": "Escena i temps",
+    "openSceneSettings": "Ajustos d'escena"
   },
   "weatherCode": {
     "100": "Assolellat",
@@ -254,5 +257,27 @@
       "specialItems": "Objectes especials",
       "tools": "Eines"
     }
+  },
+  "scene": {
+    "title": "Ajustos d'escena",
+    "entryHint": "Ajusta l'hora i el temps",
+    "timeTitle": "Hora",
+    "timeAuto": "Sistema",
+    "timeFixed": "Hora fixa",
+    "presetDawn": "Alba",
+    "presetDay": "Dia",
+    "presetDusk": "Capvespre",
+    "presetNight": "Nit",
+    "weatherTitle": "Temps",
+    "weatherAuto": "Local",
+    "weatherCustom": "Tria el temps",
+    "weatherSunny": "Sol",
+    "weatherCloudy": "Ennuvolat",
+    "weatherOvercast": "Cobert",
+    "weatherRainy": "Pluja",
+    "weatherStormy": "Tempesta",
+    "weatherSnowy": "Neu",
+    "intensityTitle": "Intensitat",
+    "resetAuto": "Automàtic"
   }
 }
