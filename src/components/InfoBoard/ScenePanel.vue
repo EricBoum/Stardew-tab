@@ -11,7 +11,7 @@
       <div class="flex items-center gap-1.5 min-w-0">
         <img
           class="w-[18px] h-[18px] shrink-0 pixel-art"
-          src="@/assets/image/icon-library/menu-icons/all-seasons-icon.png"
+          src="@/assets/image/valley-window-18.png"
           alt=""
         >
         <h3 class="m-0 text-[15px] leading-5 font-bold text-[#4e3623] break-words">

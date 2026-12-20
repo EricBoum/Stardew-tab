@@ -1,7 +1,9 @@
 <template>
-  <div :class="['SearchInput transition-[0.3s] w-1/2 h-[50px] mt-[29vh] bg-[#EFBD73] relative', getShadow && 'shadow-[0_5px_40px_5px_rgba(255,255,200,0.4)]']">
+  <div :class="['SearchInput transition-[0.3s] w-1/2 h-[62px] mt-[29vh] relative', getShadow && 'is-night']">
     <EngineSelection :model-value="selectedEngine" :engines="visibleEngines" @update:model-value="onSelectEngine" />
-    <SpecialInput v-model="inputValue" @stardewEnter="toSearch" />
+    <div :class="['search-rail relative w-full h-full', getShadow && 'shadow-[0_5px_40px_5px_rgba(255,255,200,0.4)]']">
+      <SpecialInput v-model="inputValue" @stardewEnter="toSearch" />
+    </div>
     <QuickJump :list="quickJumpList" @jump="toSearch" />
   </div>
 </template>
@@ -95,11 +97,34 @@ watch(selectedEngine, () => {
 
 <style lang="less" scoped>
 .SearchInput {
-  border: 3px solid #CF802F;
-  border-left-color: #8E5F40;
-  border-bottom-color: #8E5F40;
-  outline: 3px solid #552E2B;
-  padding: 0 50px 0 10px;
   z-index: 10;
+  isolation: isolate;
+}
+
+.search-rail {
+  z-index: 2;
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 12px 12px 13px 12px;
+  border-color: transparent;
+  border-radius: 6px;
+  border-image-source: url("@/assets/image/search/wood-frame.svg");
+  border-image-slice: 12 12 13 12 fill;
+  border-image-width: 12px 12px 13px 12px;
+  border-image-repeat: stretch;
+  box-shadow: 0 4px 0 rgba(72, 27, 7, 0.25);
+
+  &:focus-within::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: -2px -3px -2px -2px;
+    z-index: 15;
+    box-shadow: inset 0 0 0 2px #ed982d;
+  }
+}
+
+.SearchInput.is-night .search-rail {
+  box-shadow: 0 4px 0 rgba(35, 19, 25, 0.31), 0 5px 40px 5px rgba(255, 255, 200, 0.4);
 }
 </style>

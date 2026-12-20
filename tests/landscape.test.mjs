@@ -15,7 +15,7 @@ const loadModule = (file, globals = {}) => {
 }
 
 describe('landscape theme', () => {
-  const { getDaylight, getSceneMinute, getOrbit, getLandscape } = loadModule('daylight.ts')
+  const { getDaylight, getSceneMinute, getOrbit, getLandscape, getCloudMasks } = loadModule('daylight.ts')
 
   it('keeps explicit themes fixed and follows local time in auto mode', () => {
     const phases = [
@@ -219,6 +219,115 @@ describe('landscape theme', () => {
     for (const key of ['Sunny', 'Default', 'Windy', 'Cold', 'Hot']) {
       assert.equal(getLandscape(720, key).clear, true)
       assert.equal(getLandscape(0, key).stars, 1)
+    }
+  })
+
+  it('computes localized cloud translucency masks for banks and drifting clouds without leaking into non-clear weather', () => {
+    const parseMask = gradient => {
+      const match = gradient.match(
+        /^radial-gradient\(circle at (-?\d+(?:\.\d+)?)% (-?\d+(?:\.\d+)?)%, rgb\(0 0 0 \/ (\d+(?:\.\d+)?)\) clamp\(.+\), #000 clamp\(.+\)\)$/
+      )
+      assert.ok(match, 'unexpected radial mask format: ' + gradient)
+      return {
+        x: Number(match[1]),
+        y: Number(match[2]),
+        alpha: Number(match[3])
+      }
+    }
+
+    // 清晨 06:30：太阳处于云海高度，云海中心 0.4、浮云中心 0.64，且垂直坐标精确换算到 .banks 内部。
+    const dawn = getCloudMasks(390, 'Sunny')
+    assert.equal(dawn.bankGradients.length, 1)
+    assert.equal(dawn.cloudGradients.length, 1)
+    const dawnSun = getOrbit(390, false)
+    const dawnBank = parseMask(dawn.bankGradients[0])
+    const dawnCloud = parseMask(dawn.cloudGradients[0])
+    assert.equal(dawnBank.alpha, 0.4)
+    assert.equal(dawnCloud.alpha, 0.64)
+    assert.ok(Math.abs(dawnBank.x - dawnSun.x) < 0.02)
+    const expectedDawnBankY = ((dawnSun.y - (390 / 1080) * 100) / ((450 / 1080) * 100)) * 100
+    assert.ok(Math.abs(dawnBank.y - expectedDawnBankY) < 0.02)
+    assert.ok(Math.abs(dawnCloud.x - dawnSun.x) < 0.02 && Math.abs(dawnCloud.y - dawnSun.y) < 0.02)
+
+    // 正午 12:00 与上午 09:45：太阳在高空远离云海，跳过云海合成；浮云中心保持 0.64 透光。
+    for (const minute of [585, 720]) {
+      const highSun = getCloudMasks(minute, 'Sunny')
+      assert.equal(highSun.bankGradients.length, 0, 'high sun should skip bank mask at ' + minute)
+      assert.equal(highSun.cloudGradients.length, 1)
+      assert.equal(parseMask(highSun.cloudGradients[0]).alpha, 0.64)
+    }
+
+    // 午后 16:40：太阳进入云海高度区间，云海与浮云均生效。
+    const afternoon = getCloudMasks(1000, 'Sunny')
+    assert.equal(afternoon.bankGradients.length, 1)
+    assert.equal(afternoon.cloudGradients.length, 1)
+    assert.equal(parseMask(afternoon.bankGradients[0]).alpha, 0.4)
+    assert.equal(parseMask(afternoon.cloudGradients[0]).alpha, 0.64)
+
+    // 晨昏日月短时共存（06:00、17:55、18:00、18:20）：两个天体同时在云海内生成独立遮罩，按各自 opacity 平滑。
+    for (const minute of [360, 1075, 1080, 1100]) {
+      const dual = getCloudMasks(minute, 'Sunny')
+      assert.equal(dual.bankGradients.length, 2, 'dual celestial bank masks at ' + minute)
+      const [first, second] = dual.bankGradients.map(parseMask)
+      assert.ok(Math.abs(first.x - second.x) > 50, 'sun and moon masks stay on opposite sides at ' + minute)
+    }
+    const dusk1755 = getCloudMasks(1075, 'Sunny').bankGradients.map(parseMask)
+    assert.equal(dusk1755[0].alpha, 0.4)
+    assert.ok(dusk1755[1].alpha > 0.4 && dusk1755[1].alpha < 0.65)
+    const moonrise1820 = getCloudMasks(1100, 'Sunny').bankGradients.map(parseMask)
+    assert.ok(moonrise1820[0].alpha > 0.7 && moonrise1820[0].alpha < 0.95)
+    assert.equal(moonrise1820[1].alpha, 0.4)
+
+    // 夜晚 21:45 与午夜 00:00：月亮位于高空且夜间浮云本身已很淡，保留浮云与云海原状、不叠加额外径向遮罩。
+    for (const minute of [1305, 0]) {
+      const night = getCloudMasks(minute, 'Sunny')
+      assert.equal(night.bankGradients.length, 0)
+      assert.equal(night.cloudGradients.length, 0)
+    }
+
+    // 非晴天全天关键时段均不得残留任何云海或浮云透光遮罩。
+    for (const weather of ['Cloudy', 'Overcast', 'Stormy', 'Rainy', 'Sleet', 'Snowy', 'Foggy', 'Hazy', 'Dusty']) {
+      for (const minute of [0, 360, 390, 585, 720, 1000, 1075, 1080, 1100, 1305]) {
+        const masked = getCloudMasks(minute, weather)
+        assert.equal(masked.bankGradients.length, 0, `${weather} bank @ ${minute}`)
+        assert.equal(masked.cloudGradients.length, 0, `${weather} cloud @ ${minute}`)
+      }
+    }
+  })
+
+  it('orders celestial bodies behind cloud banks and drifting clouds and keeps star-2 clear of the moon', () => {
+    const landscapeVue = readFileSync(new URL('../src/components/Landscape/index.vue', import.meta.url), 'utf8')
+    const template = landscapeVue.slice(landscapeVue.indexOf('<template>'), landscapeVue.lastIndexOf('</template>'))
+
+    // 验证实际渲染层级：星空流星 -> 日月 -> 固定云海 -> 三层浮云 -> 山脊 -> 萤火虫。
+    const orderMarkers = ['class="starry"', '<CelestialBody', 'class="banks"', '<SkyClouds', 'class="ridge"', 'class="fireflies"']
+    const positions = orderMarkers.map(marker => template.indexOf(marker))
+    positions.forEach((pos, index) => {
+      assert.ok(pos !== -1, 'missing layer marker: ' + orderMarkers[index])
+      if (index > 0) {
+        assert.ok(pos > positions[index - 1], `${orderMarkers[index]} must render after ${orderMarkers[index - 1]}`)
+      }
+    })
+
+    // 解析 starSpecs，确认保留 6 颗闪烁星，且 star-2 与全夜月亮轨道（含 21:45）在常见视口下保持充足间距。
+    const starMatches = [...landscapeVue.matchAll(/\{\s*id:\s*'(star-\d+)',\s*x:\s*(\d+(?:\.\d+)?),\s*y:\s*(\d+(?:\.\d+)?)/g)]
+    assert.equal(starMatches.length, 6)
+    const star2 = starMatches.find(match => match[1] === 'star-2')
+    assert.ok(star2)
+    const sx = Number(star2[2])
+    const sy = Number(star2[3])
+
+    for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
+      const moonSize = Math.min(72, Math.max(38, Math.min(width * 0.042, height * 0.08)))
+      for (let minute = 0; minute < 1440; minute++) {
+        const orbit = getOrbit(minute, true)
+        if (!orbit.visible || orbit.opacity <= 0) continue
+        const distance = Math.hypot(((orbit.x - sx) / 100) * width, ((orbit.y - sy) / 100) * height)
+        assert.ok(
+          distance > moonSize * 1.25,
+          `star-2 too close to moon at ${width}x${height} minute ${minute}: ${distance.toFixed(1)}px`
+        )
+      }
     }
   })
 })

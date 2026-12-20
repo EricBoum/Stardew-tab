@@ -140,12 +140,91 @@ const palettes: Partial<Record<WeatherIconKey, WeatherPalette>> = {
 const rainSkyTint = 0xbddff6
 
 const hex = (color: number) => '#' + color.toString(16).padStart(6, '0')
+const isClearWeather = (weather: WeatherIconKey) => !palettes[weather] && weather !== 'Rainy'
+
+// 固定云海沿用 1920 × 1080 坐标系的第 390–840 行，用于将视口纵向百分比换算到云海元素内部。
+const BANK_TOP_PERCENT = (390 / 1080) * 100
+const BANK_HEIGHT_PERCENT = (450 / 1080) * 100
+// 天体高于此纵坐标时，径向遮罩外圈完全落在云海顶边之上，直接跳过合成以减少开销。
+const BANK_MASK_MIN_Y = 20
+const BANK_MASK_MAX_Y = 96
+const BANK_MIN_ALPHA = 0.4
+const SUN_CLOUD_MIN_ALPHA = 0.64
+// 夜间浮云自身透明度已足够通透，仅在晨昏较亮时段对月亮附近浮云做克制的平滑透光。
+const MOON_CLOUD_DAYLIGHT_THRESHOLD = 0.35
+const MOON_CLOUD_MAX_REDUCTION = 0.24
+// 自适应半径：1440 × 900 下贴合 24~125px（云海）与 25~95px（浮云），并随视口比例收敛上下限。
+const BANK_INNER_RADIUS = 'clamp(18px, min(1.7vw, 2.7vh), 32px)'
+const BANK_OUTER_RADIUS = 'clamp(92px, min(8.7vw, 13.9vh), 160px)'
+const CLOUD_INNER_RADIUS = 'clamp(19px, min(1.75vw, 2.8vh), 32px)'
+const CLOUD_OUTER_RADIUS = 'clamp(72px, min(6.6vw, 10.6vh), 122px)'
+
+const formatMaskNumber = (value: number, digits = 2) => Number(value.toFixed(digits)).toString()
+
+const createRadialMask = (
+  xPercent: number,
+  yPercent: number,
+  centerAlpha: number,
+  innerRadius: string,
+  outerRadius: string
+) =>
+  `radial-gradient(circle at ${formatMaskNumber(xPercent)}% ${formatMaskNumber(yPercent)}%, rgb(0 0 0 / ${formatMaskNumber(centerAlpha, 3)}) ${innerRadius}, #000 ${outerRadius})`
+
+export interface CloudMaskResult {
+  bankGradients: string[]
+  cloudGradients: string[]
+}
+
+// 计算晴天云海与浮云在日月附近的局部透光径向遮罩，支持晨昏日月短时共存并在非晴天与纯夜间自动清零。
+export const getCloudMasks = (minute: number, weather: WeatherIconKey): CloudMaskResult => {
+  if (!isClearWeather(weather)) {
+    return { bankGradients: [], cloudGradients: [] }
+  }
+
+  const { daylight } = getLight(minute)
+  const moonCloudReduction = daylight > MOON_CLOUD_DAYLIGHT_THRESHOLD
+    ? Math.min(1, (daylight - MOON_CLOUD_DAYLIGHT_THRESHOLD) / 0.5) * MOON_CLOUD_MAX_REDUCTION
+    : 0
+
+  const bankGradients: string[] = []
+  const cloudGradients: string[] = []
+
+  const bodies = [
+    { orbit: getOrbit(minute, false), cloudReduction: 1 - SUN_CLOUD_MIN_ALPHA },
+    { orbit: getOrbit(minute, true), cloudReduction: moonCloudReduction }
+  ]
+
+  for (const { orbit, cloudReduction } of bodies) {
+    if (!orbit.visible || orbit.opacity <= 0) continue
+
+    if (orbit.y >= BANK_MASK_MIN_Y && orbit.y <= BANK_MASK_MAX_Y) {
+      const bankCenterAlpha = 1 - (1 - BANK_MIN_ALPHA) * orbit.opacity
+      if (bankCenterAlpha < 0.995) {
+        const bankY = ((orbit.y - BANK_TOP_PERCENT) / BANK_HEIGHT_PERCENT) * 100
+        bankGradients.push(
+          createRadialMask(orbit.x, bankY, bankCenterAlpha, BANK_INNER_RADIUS, BANK_OUTER_RADIUS)
+        )
+      }
+    }
+
+    if (cloudReduction > 0) {
+      const cloudCenterAlpha = 1 - cloudReduction * orbit.opacity
+      if (cloudCenterAlpha < 0.995) {
+        cloudGradients.push(
+          createRadialMask(orbit.x, orbit.y, cloudCenterAlpha, CLOUD_INNER_RADIUS, CLOUD_OUTER_RADIUS)
+        )
+      }
+    }
+  }
+
+  return { bankGradients, cloudGradients }
+}
 
 export const getLandscape = (minute: number, weather: WeatherIconKey) => {
   const light = getLight(minute)
   const palette = palettes[weather]
   const rainy = weather === 'Rainy'
-  const obscured = Boolean(palette) || rainy
+  const obscured = !isClearWeather(weather)
   const { daylight } = light
   // 阴雨保留晨昏的暖色和深夜的暗部，只在日间完整应用天气色板。
   const amount = daylight * daylight

@@ -17,6 +17,14 @@
       {{ props.information.time.hour }}<span class="flash-dot">:</span>{{ props.information.time.minute }}
     </p>
     <div class="absolute w-[40px] h-[40px] -bottom-[50px] right-[110px] group">
+      <img class="w-full h-full" :src="getTomorrowWeather" :alt="getTomorrowWeatherText">
+      <StardewTips placement="bottom-end">
+        <template #default>
+          <SimpleInfo :detail="{title: t('weather.tomorrow'), content: getTomorrowWeatherText}" />
+        </template>
+      </StardewTips>
+    </div>
+    <div class="absolute w-[40px] h-[40px] -bottom-[50px] right-[60px] group">
       <button
         type="button"
         data-scene-entry="board"
@@ -28,21 +36,13 @@
       >
         <img
           class="w-full h-full object-contain pixel-icon"
-          src="@/assets/image/icon-library/menu-icons/all-seasons-icon.png"
+          src="@/assets/image/valley-window-32.png"
           :alt="t('scene.title')"
         >
       </button>
       <StardewTips placement="bottom-end">
         <template #default>
           <SimpleInfo :detail="{ title: t('scene.title'), content: t('scene.entryHint') }" />
-        </template>
-      </StardewTips>
-    </div>
-    <div class="absolute w-[40px] h-[40px] -bottom-[50px] right-[60px] group">
-      <img class="w-full h-full" :src="getTomorrowWeather" :alt="getTomorrowWeatherText">
-      <StardewTips placement="bottom-end">
-        <template #default>
-          <SimpleInfo :detail="{title: t('weather.tomorrow'), content: getTomorrowWeatherText}" />
         </template>
       </StardewTips>
     </div>
@@ -283,20 +283,18 @@ onMounted(async () => {
     text-shadow: -2px 1px 0 rgba(0, 0, 0, 0.1);
   }
   .scene-shortcut-btn {
-    background: #EFBD73;
-    border: 3px solid #CF802F;
-    border-left-color: #8E5F40;
-    border-bottom-color: #8E5F40;
-    outline: 2px solid #552E2B;
-    border-radius: 2px;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.28);
-    transition: transform 0.12s, background-color 0.12s;
+    background: transparent;
+    border: 0;
+    transition: transform 0.12s, filter 0.12s;
     &:hover {
-      background: #f8d18a;
+      filter: brightness(1.1);
+    }
+    &:focus-visible {
+      outline: 2px solid #ffe385;
+      box-shadow: 0 0 0 3px #552e2b;
     }
     &:active,
     &.is-active {
-      background: #DF9040;
       transform: translateY(1px);
     }
   }

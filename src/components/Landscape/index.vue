@@ -17,12 +17,16 @@
         @animationend="handleMeteorEnd"
       ></i>
     </div>
-    <div class="banks"></div>
-    <SkyClouds />
     <template v-if="scene.clear">
       <CelestialBody v-if="sun.visible" :minute="minute" :moving="moving" :moon="false" />
       <CelestialBody v-if="moon.visible" :minute="minute" :moving="moving" :moon="true" />
     </template>
+    <div
+      class="banks"
+      :class="{ 'has-light-mask': hasBankLightMask }"
+      :style="bankStyle"
+    ></div>
+    <SkyClouds :mask-gradients="cloudMasks.cloudGradients" />
     <div class="ridge"></div>
     <div v-if="scene.stars" class="fireflies" :style="{ opacity: scene.stars }">
       <span
@@ -40,7 +44,7 @@
 
 <script setup lang="ts">
 import { computed, shallowRef, watch, type CSSProperties } from 'vue'
-import { getLandscape, getOrbit } from '@/libs/daylight'
+import { getCloudMasks, getLandscape, getOrbit } from '@/libs/daylight'
 import type { WeatherIconKey } from '@/libs/const/weatherMap'
 import CelestialBody from './CelestialBody.vue'
 import SkyClouds from './SkyClouds.vue'
@@ -80,11 +84,18 @@ const props = defineProps<{ minute: number; moving: boolean; weather: WeatherIco
 const scene = computed(() => getLandscape(props.minute, props.weather))
 const sun = computed(() => getOrbit(props.minute, false))
 const moon = computed(() => getOrbit(props.minute, true))
+const cloudMasks = computed(() => getCloudMasks(props.minute, props.weather))
+const hasBankLightMask = computed(() => cloudMasks.value.bankGradients.length > 0)
+const bankStyle = computed<CSSProperties>(() => (
+  hasBankLightMask.value
+    ? { '--bank-light-mask': cloudMasks.value.bankGradients.join(', ') } as CSSProperties
+    : {}
+))
 
-// 保留既有 6 处亮点位置，按互质周期与星等强弱错峰闪烁，维持夜空宁静。
+// 保留 6 处亮点，按互质周期与星等强弱错峰闪烁；微调 star-2 坐标以避开 21:45 前后月亮轨道及自带星点。
 const starSpecs: StarSpec[] = [
   { id: 'star-1', x: 9, y: 28, min: 0.18, max: 0.78, duration: 7.3, delay: -1.4 },
-  { id: 'star-2', x: 25, y: 13, min: 0.14, max: 1, duration: 10.9, delay: -6.2 },
+  { id: 'star-2', x: 19, y: 8, min: 0.14, max: 1, duration: 10.9, delay: -6.2 },
   { id: 'star-3', x: 39, y: 6, min: 0.22, max: 0.64, duration: 8.9, delay: -3.7, soft: true },
   { id: 'star-4', x: 68, y: 16, min: 0.12, max: 0.94, duration: 12.4, delay: -8.5 },
   { id: 'star-5', x: 75, y: 8, min: 0.2, max: 0.7, duration: 6.7, delay: -4.9, soft: true },
@@ -218,7 +229,8 @@ watch(() => Boolean(scene.value.stars), visible => {
 .banks {
   top: calc(100% * 390 / 1080);
   height: calc(100% * 450 / 1080);
-  mask-image: url('@/assets/image/bg/cloud-bank-mask.svg');
+  --bank-base-mask: url('@/assets/image/bg/cloud-bank-mask.svg');
+  mask-image: var(--bank-base-mask);
   background-image:
     linear-gradient(color-mix(in srgb, var(--cloud) 69%, transparent), color-mix(in srgb, var(--rim) 76%, transparent)),
     linear-gradient(var(--shade), var(--rim) 73%),
@@ -227,6 +239,10 @@ watch(() => Boolean(scene.value.stars), visible => {
   background-size: 100% 100%, 100% 100%, 100% 240%;
   background-blend-mode: normal, multiply, normal;
   opacity: var(--bank-opacity);
+  &.has-light-mask {
+    mask-image: var(--bank-base-mask), var(--bank-light-mask);
+    mask-composite: intersect;
+  }
 }
 .ridge {
   bottom: 0;

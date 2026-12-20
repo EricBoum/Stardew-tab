@@ -1,18 +1,40 @@
 <template>
-  <div class="h-full">
-    <div
-      contenteditable
-      ref="editableDiv"
-      @input="onInput"
-      @keydown="onKeyDown"
-      class="stardew-input w-full h-full indent-px flex items-center text-mouse"
+  <div class="search-field h-full" @click="focusInput">
+    <img
+      class="search-lens"
+      src="@/assets/image/search/search-lens.svg"
+      alt=""
+      aria-hidden="true"
+      draggable="false"
     >
+    <div class="input-area relative flex-1 min-w-0 h-full">
+      <div
+        contenteditable
+        ref="editableDiv"
+        @input="onInput"
+        @keydown="onKeyDown"
+        class="stardew-input w-full h-full indent-px flex items-center text-mouse"
+      >
+      </div>
+      <span
+        v-if="showPlaceholder"
+        class="search-placeholder pointer-events-none select-none"
+      >
+        {{ $t('form.placeholderSearch') }}
+      </span>
+      <div :style="{left: sickleLeft}" class="delete-animation absolute top-1/2 -translate-y-1/2 z-20" v-show="showSickle">
+        <img class="sickle w-[20px] h-[20px] relative" src="@/assets/image/sickle.png" alt="">
+      </div>
     </div>
-    <span class="absolute top-1/2 left-[20px] -translate-y-1/2 text-[#00000099]" v-if="showPlaceholder">{{ $t('form.placeholderSearch') }}</span>
-    <div :style="{left: sickleLeft}" class="delete-animation absolute top-1/2 -translate-y-1/2 z-20" v-show="showSickle">
-      <img class="sickle w-[20px] h-[20px] relative" src="@/assets/image/sickle.png" alt="">
-    </div>
-    <img v-if="inputText" @click="setInputValue('')" class="w-[20px] h-[20px] absolute top-1/2 -translate-y-1/2 right-[10px] pointer" src="@/assets/image/clean.png" alt="">
+    <button
+      v-if="inputText"
+      type="button"
+      class="clear-btn pointer"
+      :aria-label="$t('common.clear')"
+      @click.stop="setInputValue('')"
+    >
+      <img class="clear-icon" src="@/assets/image/clean.png" alt="" aria-hidden="true" draggable="false">
+    </button>
   </div>
 </template>
 
@@ -47,6 +69,17 @@ const isComposing = ref<boolean>(false) // 是否处于输入法组合输入中�
 const showPlaceholder = computed(() => {
   return !inputText.value.trim()
 })
+
+// 点击输入框留白或放大镜时聚焦编辑区
+const focusInput = (e: MouseEvent) => {
+  const el = editableDiv.value
+  if (!el) {
+    return
+  }
+  if (e.target !== el && !el.contains(e.target as Node)) {
+    el.focus()
+  }
+}
 
 // 事件处理函数
 const handlePaste = (e: ClipboardEvent) => {
@@ -169,23 +202,94 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="less" scoped>
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 7px 0 11px;
+  min-width: 0;
+  position: relative;
+}
+
+.search-lens {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: block;
+  image-rendering: pixelated;
+  user-select: none;
+}
+
 .stardew-input {
   z-index: 10;
   white-space: nowrap;
   overflow-x: scroll;
   font-size: 20px;
+  line-height: 32px;
+  font-weight: 500;
   position: relative;
   background-color: transparent;
-  color: var(--text-color);
-  scrollbar-width: none; /* Firefox */
-  -ms-overflow-style: none; /* IE and Edge */
+  color: #472416;
+  caret-color: #ad390b;
+  scrollbar-width: none; /* 隐藏 Firefox 滚动条 */
+  -ms-overflow-style: none; /* 隐藏旧版浏览器滚动条 */
   &::-webkit-scrollbar {
-    display: none; /* Chrome, Safari */
+    display: none; /* 隐藏 WebKit 滚动条 */
+  }
+  &::selection {
+    background: #86421d;
+    color: #fff4c2;
   }
   &:focus {
     outline: none;
   }
 }
+
+.search-placeholder {
+  position: absolute;
+  top: 50%;
+  left: 1px;
+  transform: translateY(-50%);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  color: #80491c;
+  letter-spacing: 0.5px;
+  font-weight: 400;
+}
+
+.clear-btn {
+  width: 32px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+
+  &:hover {
+    filter: brightness(1.3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #47271b;
+    outline-offset: -5px;
+  }
+}
+
+.clear-icon {
+  width: 20px;
+  height: 20px;
+  display: block;
+  image-rendering: pixelated;
+  user-select: none;
+}
+
 .delete-animation {
   pointer-events: none;
   transition: transform 0.2s ease-out;

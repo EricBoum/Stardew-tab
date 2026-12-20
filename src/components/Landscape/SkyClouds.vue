@@ -1,26 +1,46 @@
 <template>
-  <svg
-    v-for="cloud in clouds"
-    :key="cloud.id"
-    class="cloud"
-    :class="[cloud.layer, cloud.shape]"
-    :data-cloud-id="cloud.id"
-    :data-cloud-layer="cloud.layer"
-    :viewBox="shapes[cloud.shape].viewBox"
-    :style="cloud.style"
-    shape-rendering="crispEdges"
+  <div
+    class="cloud-field"
+    :class="{ 'has-light-mask': hasLightMask, 'has-composite-mask': hasCompositeMask }"
+    :style="fieldStyle"
   >
-    <path
-      v-for="(segment, index) in shapes[cloud.shape].paths"
-      :key="index"
-      :class="segment.role"
-      :d="segment.d"
-    />
-  </svg>
+    <svg
+      v-for="cloud in clouds"
+      :key="cloud.id"
+      class="cloud"
+      :class="[cloud.layer, cloud.shape]"
+      :data-cloud-id="cloud.id"
+      :data-cloud-layer="cloud.layer"
+      :viewBox="shapes[cloud.shape].viewBox"
+      :style="cloud.style"
+      shape-rendering="crispEdges"
+    >
+      <path
+        v-for="(segment, index) in shapes[cloud.shape].paths"
+        :key="index"
+        :class="segment.role"
+        :d="segment.d"
+      />
+    </svg>
+  </div>
 </template>
 
 <script setup lang="ts">
-import type { CSSProperties } from 'vue'
+import { computed, type CSSProperties } from 'vue'
+
+const props = withDefaults(defineProps<{
+  maskGradients?: string[]
+}>(), {
+  maskGradients: () => []
+})
+
+const hasLightMask = computed(() => props.maskGradients.length > 0)
+const hasCompositeMask = computed(() => props.maskGradients.length > 1)
+const fieldStyle = computed<CSSProperties>(() => (
+  hasLightMask.value
+    ? { '--cloud-light-mask': props.maskGradients.join(', ') } as CSSProperties
+    : {}
+))
 
 type CloudShape = 'bank' | 'drift' | 'wisp'
 type CloudLayer = 'far' | 'mid' | 'near'
@@ -105,6 +125,19 @@ const clouds = cloudSpecs.map(spec => {
 </script>
 
 <style lang="less" scoped>
+.cloud-field {
+  position: absolute;
+  inset: 0;
+  &.has-light-mask {
+    mask-image: var(--cloud-light-mask);
+    mask-size: 100% 100%;
+    mask-repeat: no-repeat;
+  }
+  &.has-composite-mask {
+    mask-composite: intersect;
+  }
+}
+
 .cloud {
   position: absolute;
   left: 0;
