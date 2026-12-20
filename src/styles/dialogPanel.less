@@ -1,0 +1,288 @@
+// 仅用于弹窗与面板的局部像素木框及按钮表面混入样式
+
+.stardew-dialog-shell() {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100vh - clamp(24px, 3.5vw, 56px));
+  overflow: hidden;
+  border-style: solid;
+  border-width: 12px 12px 13px 12px;
+  border-color: transparent;
+  border-radius: 6px;
+  border-image-source: url("@/assets/image/search/wood-frame.svg");
+  border-image-slice: 12 12 13 12 fill;
+  border-image-width: 12px 12px 13px 12px;
+  border-image-repeat: stretch;
+  background-color: #ffdf9f;
+  background-clip: padding-box;
+  box-shadow: 0 10px 26px rgba(36, 15, 5, 0.48), 0 4px 0 rgba(72, 27, 7, 0.32);
+  color: #472416;
+  font-family: 'StardewValley', sans-serif;
+}
+
+.stardew-dialog-header() {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 10px 18px;
+  border-bottom: 2px solid rgba(166, 94, 34, 0.42);
+  box-shadow: 0 1px 0 rgba(255, 246, 209, 0.72);
+}
+
+.stardew-dialog-title-wrap() {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.stardew-dialog-title() {
+  margin: 0;
+  color: #472416;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  text-shadow: 0 1px 0 rgba(255, 246, 209, 0.75);
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.stardew-dialog-close-btn() {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  margin: 0;
+  border: 2px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s ease, filter 0.14s ease, background-color 0.14s ease;
+
+  > img {
+    width: 22px;
+    height: 22px;
+    display: block;
+    object-fit: contain;
+    image-rendering: pixelated;
+    user-select: none;
+  }
+
+  &:hover {
+    background-color: rgba(166, 80, 21, 0.14);
+    filter: brightness(1.08);
+    transform: scale(1.05);
+  }
+
+  &:active {
+    transform: translateY(1px) scale(0.97);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #472416;
+    outline-offset: 1px;
+    background-color: rgba(255, 238, 173, 0.7);
+  }
+}
+
+.stardew-dialog-body() {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.stardew-dialog-footer() {
+  flex: 0 0 auto;
+  padding: 10px 18px 14px;
+  border-top: 2px solid rgba(166, 94, 34, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 209, 0.72);
+  display: flex;
+  justify-content: center;
+}
+
+.stardew-dialog-divider() {
+  height: 0;
+  margin: 14px 0;
+  border: 0;
+  border-top: 2px solid rgba(166, 94, 34, 0.34);
+  border-bottom: 1px solid rgba(255, 246, 209, 0.72);
+}
+
+.stardew-dialog-label() {
+  color: #4e2a16;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.stardew-dialog-recessed-field() {
+  width: 100%;
+  box-sizing: border-box;
+  border: 2px solid #723811;
+  border-radius: 2px;
+  background-color: #fff5d6;
+  color: #472416;
+  font-family: 'StardewValley', sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  box-shadow: inset 2px 2px 0 rgba(134, 57, 19, 0.22), inset -2px -2px 0 rgba(255, 250, 224, 0.9);
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+
+  &::placeholder {
+    color: #9a6c3e;
+  }
+
+  &:hover {
+    background-color: #fff8e4;
+  }
+
+  &:focus,
+  &:focus-visible {
+    outline: none;
+    border-color: #55260b;
+    background-color: #fffaf0;
+    box-shadow: inset 2px 2px 0 rgba(134, 57, 19, 0.16), 0 0 0 2px #ea8421;
+  }
+}
+
+// 浅木色凸起按钮表面（次要操作：取消、恢复自动、返回、普通设置项等）
+.stardew-wood-btn-surface-raised() {
+  border: 2px solid #67300c;
+  border-radius: 2px;
+  background-color: #f8da9c;
+  color: #472416;
+  font-weight: 600;
+  text-shadow: none;
+  box-shadow: inset 2px 2px 0 #fff1c2, inset -2px -2px 0 #cc883b, 0 2px 0 rgba(103, 48, 12, 0.22);
+  transition: background-color 0.12s ease, transform 0.1s ease, box-shadow 0.12s ease;
+
+  &:hover:not(:disabled) {
+    background-color: #ffe6b2;
+    box-shadow: inset 2px 2px 0 #fff6d4, inset -2px -2px 0 #d49042, 0 2px 0 rgba(103, 48, 12, 0.22);
+  }
+
+  &:active:not(:disabled) {
+    background-color: #edd090;
+    transform: translateY(1px);
+    box-shadow: inset 2px 2px 0 #cc883b, inset -1px -1px 0 #fff1c2;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #472416;
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.56;
+    cursor: default;
+    transform: none;
+  }
+}
+
+// 暖金色凸起按钮表面（常规操作：获取图标、上传、编辑、添加、导出等）
+.stardew-wood-btn-surface-action() {
+  .stardew-wood-btn-surface-raised();
+  border-color: #67300c;
+  background-color: #f6cf70;
+  color: #472416;
+  font-weight: 700;
+  text-shadow: 0 1px 0 rgba(255, 248, 212, 0.72);
+  box-shadow: inset 2px 2px 0 #fff1b8, inset -2px -2px 0 #c6822c, 0 2px 0 rgba(72, 27, 7, 0.28);
+
+  &:hover:not(:disabled) {
+    background-color: #ffdd87;
+    box-shadow: inset 2px 2px 0 #fff7cf, inset -2px -2px 0 #cf8b33, 0 2px 0 rgba(72, 27, 7, 0.28);
+  }
+
+  &:active:not(:disabled) {
+    background-color: #eac05f;
+    transform: translateY(1px);
+    box-shadow: inset 2px 2px 0 #c6822c, inset -1px -1px 0 #fff1b8;
+  }
+}
+
+// 嫩绿木质凸起按钮表面（主确认操作：保存、应用）
+.stardew-wood-btn-surface-primary() {
+  .stardew-wood-btn-surface-raised();
+  border-color: #55260b;
+  background-color: #a7d86f;
+  color: #3f2110;
+  font-weight: 700;
+  text-shadow: 0 1px 0 rgba(235, 250, 198, 0.72);
+  box-shadow: inset 2px 2px 0 #d9f3a8, inset -2px -2px 0 #669738, 0 2px 0 rgba(72, 27, 7, 0.34);
+
+  &:hover:not(:disabled) {
+    background-color: #b8e581;
+    box-shadow: inset 2px 2px 0 #e6f9bd, inset -2px -2px 0 #6fa03e, 0 2px 0 rgba(72, 27, 7, 0.34);
+  }
+
+  &:active:not(:disabled) {
+    background-color: #96cb5e;
+    transform: translateY(1px);
+    box-shadow: inset 2px 2px 0 #669738, inset -1px -1px 0 #d9f3a8;
+  }
+}
+
+// 柔和浅棕木质凸起按钮表面（弱警示次操作：清除、隐藏）
+.stardew-wood-btn-surface-subtle() {
+  .stardew-wood-btn-surface-raised();
+  border-color: #7a3c19;
+  background-color: #f0c47e;
+  color: #6b2b18;
+  font-weight: 600;
+  text-shadow: none;
+  box-shadow: inset 2px 2px 0 #fce0ad, inset -2px -2px 0 #c27d37, 0 2px 0 rgba(103, 48, 12, 0.2);
+
+  &:hover:not(:disabled) {
+    background-color: #f6d194;
+    box-shadow: inset 2px 2px 0 #ffebc2, inset -2px -2px 0 #cb863e, 0 2px 0 rgba(103, 48, 12, 0.2);
+  }
+
+  &:active:not(:disabled) {
+    background-color: #e4b56d;
+    transform: translateY(1px);
+    box-shadow: inset 2px 2px 0 #c27d37, inset -1px -1px 0 #fce0ad;
+  }
+}
+
+.stardew-dialog-raised-btn() {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 14px;
+  font-family: 'StardewValley', sans-serif;
+  font-size: 14px;
+  line-height: 18px;
+  text-align: center;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  .stardew-wood-btn-surface-raised();
+}
+
+.stardew-dialog-action-btn() {
+  .stardew-dialog-raised-btn();
+  .stardew-wood-btn-surface-action();
+}
+
+.stardew-dialog-primary-btn() {
+  .stardew-dialog-raised-btn();
+  .stardew-wood-btn-surface-primary();
+}
+
+.stardew-dialog-subtle-btn() {
+  .stardew-dialog-raised-btn();
+  .stardew-wood-btn-surface-subtle();
+}

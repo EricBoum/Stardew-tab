@@ -99,8 +99,8 @@
           {{ formError }}
         </p>
         <div class="flex gap-3 mt-4">
-          <button type="button" class="stardew-button flex-1" @click="backToList">{{ $t('engine.back') }}</button>
-          <button type="button" class="stardew-button flex-1" @click="saveForm">{{ $t('common.save') }}</button>
+          <button type="button" class="stardew-button stardew-button--secondary flex-1" @click="backToList">{{ $t('engine.back') }}</button>
+          <button type="button" class="stardew-button stardew-button--primary flex-1" @click="saveForm">{{ $t('common.save') }}</button>
         </div>
       </template>
     </div>
@@ -313,6 +313,7 @@ defineExpose({
 
 <style lang="less" scoped>
 @import "@/styles/common";
+@import "@/styles/dialogPanel";
 .close-box {
   .dialog-close-button();
 }
@@ -326,19 +327,10 @@ defineExpose({
   font-family: 'StardewValley', sans-serif;
   padding: 2px 10px;
   font-size: 13px;
-  color: #4e3623;
-  background: #f6d26f;
-  border: 2px solid #6f3a1c;
-  box-shadow: inset -2px -2px 0 #c98b45;
   cursor: pointer;
-  &:hover { background: #ffe0a3; }
-  &:active { transform: translateY(1px); box-shadow: inset 2px 2px 0 #c98b45; }
-  &:disabled { opacity: 0.55; cursor: default; }
+  .stardew-wood-btn-surface-action();
   &--danger {
-    color: #ffffff;
-    background: #b86646;
-    box-shadow: inset -2px -2px 0 #8f3d27;
-    &:hover { background: #c87656; }
+    .stardew-wood-btn-surface-subtle();
   }
 }
 .engine-ghost {

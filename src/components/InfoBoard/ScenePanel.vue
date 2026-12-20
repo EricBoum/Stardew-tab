@@ -308,6 +308,8 @@ watch(() => props.visible, (isVisible, _, onCleanup) => {
 </script>
 
 <style lang="less" scoped>
+@import "@/styles/dialogPanel";
+
 .scene-panel {
   // 1280×720 及以上稳定位于信息看板下方；高倍率缩放下预留底栏高度并收窄宽度避开搜索框
   --panel-top: clamp(14px, calc(100vh - 280px), 216px);
@@ -332,8 +334,7 @@ watch(() => props.visible, (isVisible, _, onCleanup) => {
 .scene-choice-btn,
 .scene-preset-btn,
 .scene-weather-card,
-.scene-intensity-btn,
-.scene-footer-btn {
+.scene-intensity-btn {
   min-width: 0;
   border: 2px solid #6f3a1c;
   background: #f8d18a;
@@ -404,24 +405,17 @@ watch(() => props.visible, (isVisible, _, onCleanup) => {
 }
 
 .scene-footer-btn {
+  min-width: 0;
   min-height: 28px;
   padding: 4px 4px;
   font-size: 12px;
   line-height: 15px;
+  text-align: center;
+  word-break: break-word;
+  .stardew-wood-btn-surface-raised();
 
   &.is-primary {
-    background: #A5551E;
-    border-color: #552E2B;
-    color: #ffffff;
-    box-shadow: inset -2px -2px 0 #8E5F40;
-
-    &:hover {
-      background: #AC5C20;
-    }
-
-    &:active {
-      box-shadow: inset 2px 2px 0 #8E5F40;
-    }
+    .stardew-wood-btn-surface-primary();
   }
 }
 

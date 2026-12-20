@@ -11,7 +11,7 @@
       </div>
 
       <div class="flex justify-center space-x-4">
-        <button @click="commit" class="px-20 py-2 bg-[#CF802F] hover:bg-[#DF9040] text-white stardew-button pointer">
+        <button @click="commit" class="px-20 py-2 stardew-button stardew-button--primary pointer">
           {{ $t('common.save') }}
         </button>
       </div>

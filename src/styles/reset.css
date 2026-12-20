@@ -75,25 +75,73 @@ body {
     color: var(--text-color, #4e3623);
     text-shadow: -1px 1px 0 rgba(0, 0, 0, 0.1);
 }
+/* 常规像素木质凸起按钮（避免与深棕白字已选项混淆，删除/覆盖确认等危险操作亦保持暖金而非绿色） */
 .stardew-button {
-    @apply px-16 py-1 bg-[#CF802F] text-white;
+    @apply px-16 py-1;
     cursor: url("@/assets/image/cursor/pointer.png"), auto;
     font-family: 'StardewValley', sans-serif;
-    border: 2px solid #CF802F;
-    border-left-color: #8E5F40;
-    border-bottom-color: #8E5F40;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-    transition: all 0.2s;
-    &:hover {
-        background-color: #DF9040;
-        transform: translateY(-1px);
-        box-shadow: 0 3px 5px rgba(0, 0, 0, 0.3);
+    border: 2px solid #67300c;
+    border-radius: 2px;
+    background-color: #f6cf70;
+    color: #472416;
+    font-weight: 700;
+    text-shadow: 0 1px 0 rgba(255, 248, 212, 0.72);
+    box-shadow: inset 2px 2px 0 #fff1b8, inset -2px -2px 0 #c6822c, 0 2px 0 rgba(72, 27, 7, 0.28);
+    transition: background-color 0.12s ease, transform 0.1s ease, box-shadow 0.12s ease;
+    &:hover:not(:disabled) {
+        background-color: #ffdd87;
+        box-shadow: inset 2px 2px 0 #fff7cf, inset -2px -2px 0 #cf8b33, 0 2px 0 rgba(72, 27, 7, 0.28);
     }
-    &:active {
+    &:active:not(:disabled) {
+        background-color: #eac05f;
         transform: translateY(1px);
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+        box-shadow: inset 2px 2px 0 #c6822c, inset -1px -1px 0 #fff1b8;
+    }
+    &:focus-visible {
+        outline: 2px solid #472416;
+        outline-offset: 2px;
+    }
+    &:disabled {
+        opacity: 0.56;
+        cursor: default;
+        transform: none;
     }
     * {
         cursor: url("@/assets/image/cursor/pointer.png"), auto;
+    }
+}
+/* 主保存／应用按钮（嫩绿木质凸面配深棕高对比字） */
+.stardew-button--primary {
+    border-color: #55260b;
+    background-color: #a7d86f;
+    color: #3f2110;
+    text-shadow: 0 1px 0 rgba(235, 250, 198, 0.72);
+    box-shadow: inset 2px 2px 0 #d9f3a8, inset -2px -2px 0 #669738, 0 2px 0 rgba(72, 27, 7, 0.34);
+    &:hover:not(:disabled) {
+        background-color: #b8e581;
+        box-shadow: inset 2px 2px 0 #e6f9bd, inset -2px -2px 0 #6fa03e, 0 2px 0 rgba(72, 27, 7, 0.34);
+    }
+    &:active:not(:disabled) {
+        background-color: #96cb5e;
+        transform: translateY(1px);
+        box-shadow: inset 2px 2px 0 #669738, inset -1px -1px 0 #d9f3a8;
+    }
+}
+/* 次操作按钮（浅木色凸起深字，如返回、取消） */
+.stardew-button--secondary {
+    border-color: #67300c;
+    background-color: #f8da9c;
+    color: #472416;
+    font-weight: 600;
+    text-shadow: none;
+    box-shadow: inset 2px 2px 0 #fff1c2, inset -2px -2px 0 #cc883b, 0 2px 0 rgba(103, 48, 12, 0.22);
+    &:hover:not(:disabled) {
+        background-color: #ffe6b2;
+        box-shadow: inset 2px 2px 0 #fff6d4, inset -2px -2px 0 #d49042, 0 2px 0 rgba(103, 48, 12, 0.22);
+    }
+    &:active:not(:disabled) {
+        background-color: #edd090;
+        transform: translateY(1px);
+        box-shadow: inset 2px 2px 0 #cc883b, inset -1px -1px 0 #fff1c2;
     }
 }

@@ -116,7 +116,7 @@
             <button v-if="showUploadFallback" class="stardew-button compact-action" @click="openFallbackUpload">
               {{ $t('pixelIcon.uploadIcon') }}
             </button>
-            <button class="stardew-button compact-action" :disabled="isProcessing || !currentBlob" @click="applyIcon">
+            <button class="stardew-button stardew-button--primary compact-action" :disabled="isProcessing || !currentBlob" @click="applyIcon">
               {{ $t('pixelIcon.apply') }}
             </button>
             <button class="stardew-button compact-action" :disabled="isProcessing || !currentBlob" @click="exportIcon">

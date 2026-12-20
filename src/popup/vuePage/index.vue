@@ -45,10 +45,10 @@
           </div>
           <div class="flex-1">
             <div class="flex space-x-2" v-if="currentIconSource === 'favicon'">
-              <button type="button" @click="useDefaultIcon(true)" :disabled="isFetchingIcon" class="text-sm bg-[#CF802F] hover:bg-[#DF9040] text-white px-3 py-1 stardew-small-button pointer">
+              <button type="button" @click="useDefaultIcon(true)" :disabled="isFetchingIcon" class="text-sm px-3 py-1 stardew-small-button stardew-small-button--action pointer">
                 {{ isFetchingIcon ? $t('pixelIcon.fetchingIcon') : $t('dialog.getIcon') }}
               </button>
-              <button type="button" @click="clearIcon" class="text-sm bg-[#B86646] hover:bg-[#C87656] text-white px-3 py-1 stardew-small-button pointer">
+              <button type="button" @click="clearIcon" class="text-sm px-3 py-1 stardew-small-button stardew-small-button--subtle pointer">
                 {{ $t('common.clear') }}
               </button>
             </div>
@@ -80,7 +80,7 @@
     </div>
     <div class="popup-actions flex flex-col items-center justify-center space-x-4">
       <span :class="[showHint? 'opacity-100': 'opacity-0']" class="h-[20px] my-[3px] text-[#ffffff] text-[12px]">{{ $t('message.categoryFull') }}</span>
-      <button type="button" @click="save" class="stardew-button w-1/2">
+      <button type="button" @click="save" class="stardew-button stardew-button--primary w-1/2">
         {{ $t('common.save') }}
       </button>
     </div>
@@ -167,8 +167,17 @@ const init = async () => {
   const res = await getLinkData()
   const commonRes = await getCommonLinkData()
   typeOptions.value = [ {id: 'common', name: $t('link.common'), list: commonRes || []}, ...res as TYPE_OPTIONS[] ]
-  const tabDetail = await chrome.tabs.query({active: true, currentWindow: true})
-  const {title, url} = tabDetail[0] as { title: string; url: string }
+  let title = ''
+  let url = ''
+  try {
+    const tabDetail = await chrome.tabs?.query?.({active: true, currentWindow: true})
+    const activeTab = tabDetail?.[0]
+    title = activeTab?.title || ''
+    url = activeTab?.url || ''
+  } catch {
+    title = ''
+    url = ''
+  }
   formData.value = {
     parentId: 'common',
     id: '',
@@ -311,6 +320,7 @@ onMounted(() => {
 
 <style lang="less" scoped>
 @import "@/styles/common";
+@import "@/styles/dialogPanel";
 .popup-box {
   background-image: url('@/assets/image/bg/popup_bg.png');
   background-size: 100% 100%;
@@ -337,6 +347,10 @@ onMounted(() => {
   padding: 4px 24px 8px;
   background: linear-gradient(to top, rgba(80, 48, 44, 0.75), rgba(80, 48, 44, 0));
   box-sizing: border-box;
+  .stardew-button {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
 }
 .popup-form-row {
   margin-bottom: 8px;
@@ -355,17 +369,12 @@ onMounted(() => {
 // 小按钮
 .stardew-small-button {
   font-family: 'StardewValley', sans-serif;
-  border: 1px solid #CF802F;
-  border-left-color: #8E5F40;
-  border-bottom-color: #8E5F40;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-  transition: all 0.2s;
-  &:hover {
-    transform: translateY(-1px);
+  .stardew-wood-btn-surface-raised();
+  &--action {
+    .stardew-wood-btn-surface-action();
   }
-  &:disabled {
-    opacity: 0.55;
-    transform: none;
+  &--subtle {
+    .stardew-wood-btn-surface-subtle();
   }
 }
 </style>

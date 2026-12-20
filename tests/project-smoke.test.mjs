@@ -87,6 +87,17 @@ describe('project smoke checks', () => {
     }
   })
 
+  it('keeps public manifest permissions minimal for store review compliance', () => {
+    const manifest = readJson('public/manifest.json')
+    const permissions = manifest.permissions ?? []
+    const hostPermissions = manifest.host_permissions ?? []
+
+    assert.equal(permissions.includes('tabs'), false, 'public/manifest.json should not request broad tabs permission')
+    assert.equal(permissions.includes('activeTab'), true, 'public/manifest.json should use activeTab for popup current tab capture')
+    assert.equal(hostPermissions.includes('https://ipapi.co/json/'), false, 'unused ipapi host permission should be removed')
+    assert.equal('web_accessible_resources' in manifest, false, 'unused web_accessible_resources should not be exposed')
+  })
+
   it('has built manifest files required by the extension entry points', () => {
     const manifest = readJson('dist/manifest.json')
     const referencedFiles = [
