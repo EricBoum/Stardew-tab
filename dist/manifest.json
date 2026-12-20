@@ -17,7 +17,7 @@
     "default_icon": "icon48.png"
   },
   "permissions": [
-    "tabs",
+    "activeTab",
     "search",
     "geolocation",
     "storage"
@@ -25,16 +25,9 @@
   "host_permissions": [
     "https://*.qweatherapi.com/*",
     "https://suggestion.baidu.com/*",
-    "https://ipapi.co/json/",
     "https://www.google.com/*",
     "https://ico.faviconkit.net/*",
     "https://icons.duckduckgo.com/*"
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["icons/*.png", "assets/*"],
-      "matches": ["<all_urls>"]
-    }
   ],
   "browser_specific_settings": {
     "gecko": {
