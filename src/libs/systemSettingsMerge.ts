@@ -1,7 +1,9 @@
 import type { SYSTEM_SETTING } from './const/type'
 import {
+  getSceneDraftChanges,
   normalizeSceneSettings,
   resolveEffectiveScene,
+  supportsCustomWeatherIntensity,
   type SceneDraft,
   type SceneSettingsSlice
 } from './scene'
@@ -67,22 +69,31 @@ export const mergeSystemSettingsPatch = (
   }, defaults)
 }
 
-// 仅提取场景草稿中被用户实际修改过的字段组（时间组/天气组）
+// 仅提取场景草稿中相对已保存值真正产生有效变更的字段组（时间组/天气组），避免无效改动覆盖其他标签页
 export const pickSceneDraftPatch = (
   base: SceneSettingsSlice,
   draft: SceneDraft,
-  dirty: SceneDraftDirtyFlags
+  dirty?: SceneDraftDirtyFlags
 ): Partial<SceneSettingsSlice> => {
   const resolved = resolveEffectiveScene(base, draft)
+  const changes = getSceneDraftChanges(base, draft)
+  const includeTime = changes.time && (dirty ? dirty.time : true)
+  const includeWeather = changes.weather && (dirty ? dirty.weather : true)
   const patch: Partial<SceneSettingsSlice> = {}
-  if (dirty.time) {
+  if (includeTime) {
     patch.themeMode = resolved.themeMode
-    patch.sceneFixedMinute = resolved.sceneFixedMinute
+    if (resolved.themeMode === 'fixed') {
+      patch.sceneFixedMinute = resolved.sceneFixedMinute
+    }
   }
-  if (dirty.weather) {
+  if (includeWeather) {
     patch.weatherDisplayMode = resolved.weatherDisplayMode
-    patch.customWeatherIconKey = resolved.customWeatherIconKey
-    patch.customWeatherIntensity = resolved.customWeatherIntensity
+    if (resolved.weatherDisplayMode === 'custom') {
+      patch.customWeatherIconKey = resolved.customWeatherIconKey
+      if (supportsCustomWeatherIntensity(resolved.customWeatherIconKey)) {
+        patch.customWeatherIntensity = resolved.customWeatherIntensity
+      }
+    }
   }
   return patch
 }

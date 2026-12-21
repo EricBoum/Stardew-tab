@@ -843,4 +843,118 @@ describe('scene settings and preview', () => {
       customWeatherIntensity: 'light'
     })
   })
+
+  it('keeps local forecast intact while resolving custom scene weather and computes effective draft diffs', () => {
+    // 自定义天气只返回场景渲染天气，不改动传入的当地今日天气（晴天与缺省均保持原样）
+    const localSunny = { iconKey: 'Sunny', weatherKey: '100' }
+    const localDefault = { iconKey: 'Default', weatherKey: '' }
+    const customSnowScene = scene.normalizeSceneSettings({
+      weatherDisplayMode: 'custom',
+      customWeatherIconKey: 'Snowy',
+      customWeatherIntensity: 'extreme'
+    })
+    const realScene = scene.normalizeSceneSettings({ weatherDisplayMode: 'real' })
+
+    assert.deepEqual(plain(scene.resolveSceneTodayWeather(localSunny, customSnowScene)), {
+      iconKey: 'Snowy',
+      weatherKey: '401'
+    })
+    assert.deepEqual(localSunny, { iconKey: 'Sunny', weatherKey: '100' })
+    assert.deepEqual(plain(scene.resolveSceneTodayWeather(localDefault, customSnowScene)), {
+      iconKey: 'Snowy',
+      weatherKey: '401'
+    })
+    assert.deepEqual(localDefault, { iconKey: 'Default', weatherKey: '' })
+    assert.deepEqual(plain(scene.resolveSceneTodayWeather(localSunny, realScene)), localSunny)
+    assert.deepEqual(plain(scene.resolveSceneTodayWeather(localDefault, realScene)), localDefault)
+
+    // 1. 初始打开无改动
+    const baseAutoReal = scene.normalizeSceneSettings({})
+    const initialDraft = scene.createSceneDraft(baseAutoReal)
+    assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, initialDraft)), {
+      time: false,
+      weather: false,
+      hasChanges: false
+    })
+
+    // 2. 自动 -> 固定时间(1050) -> 自动：自动模式下固定分钟不生效，应重新判定为无改动
+    const fixedDusk = { ...initialDraft, timeMode: 'fixed', fixedMinute: 1050 }
+    assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, fixedDusk)), {
+      time: true,
+      weather: false,
+      hasChanges: true
+    })
+    const backToAuto = { ...fixedDusk, timeMode: 'auto' }
+    assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, backToAuto)), {
+      time: false,
+      weather: false,
+      hasChanges: false
+    })
+
+    // 3. 当地 -> 自选暴雪 -> 当地：当地模式下自定义图标和强度不生效，应重新判定为无改动
+    const customBlizzard = {
+      ...initialDraft,
+      weatherDisplayMode: 'custom',
+      customWeatherIconKey: 'Snowy',
+      customWeatherIntensity: 'extreme'
+    }
+    assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, customBlizzard)), {
+      time: false,
+      weather: true,
+      hasChanges: true
+    })
+    const backToReal = { ...customBlizzard, weatherDisplayMode: 'real' }
+    assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, backToReal)), {
+      time: false,
+      weather: false,
+      hasChanges: false
+    })
+
+    // 4. 调改雨雪强度再调回原强度；以及非雨雪自定义天气切出去改过强度再切回原晴天
+    const savedSnowMedium = scene.normalizeSceneSettings({
+      weatherDisplayMode: 'custom',
+      customWeatherIconKey: 'Snowy',
+      customWeatherIntensity: 'medium'
+    })
+    const snowExtreme = { ...scene.createSceneDraft(savedSnowMedium), customWeatherIntensity: 'extreme' }
+    assert.equal(scene.getSceneDraftChanges(savedSnowMedium, snowExtreme).hasChanges, true)
+    const snowBackToMedium = { ...snowExtreme, customWeatherIntensity: 'medium' }
+    assert.equal(scene.getSceneDraftChanges(savedSnowMedium, snowBackToMedium).hasChanges, false)
+
+    const savedCustomSunny = scene.normalizeSceneSettings({
+      weatherDisplayMode: 'custom',
+      customWeatherIconKey: 'Sunny',
+      customWeatherIntensity: 'medium'
+    })
+    const sunnyAfterIntensityTouch = {
+      ...scene.createSceneDraft(savedCustomSunny),
+      customWeatherIconKey: 'Sunny',
+      customWeatherIntensity: 'extreme'
+    }
+    assert.equal(scene.getSceneDraftChanges(savedCustomSunny, sunnyAfterIntensityTouch).hasChanges, false)
+
+    // 5. 恢复自动：全自动时无变化；仅时间固定时仅 time 变化
+    assert.equal(
+      scene.getSceneDraftChanges(baseAutoReal, scene.resetSceneDraftToAuto(initialDraft)).hasChanges,
+      false
+    )
+    const savedFixedOnly = scene.normalizeSceneSettings({ themeMode: 'fixed', sceneFixedMinute: 1050 })
+    assert.deepEqual(
+      plain(scene.getSceneDraftChanges(savedFixedOnly, scene.resetSceneDraftToAuto(scene.createSceneDraft(savedFixedOnly)))),
+      { time: true, weather: false, hasChanges: true }
+    )
+
+    // 6. 旧版 day/night 打开初始无改动，修改后生效，调回 720/1260 重新无改动
+    const legacyDay = scene.normalizeSceneSettings({ themeMode: 'day' })
+    const legacyDayDraft = scene.createSceneDraft(legacyDay)
+    assert.equal(scene.getSceneDraftChanges(legacyDay, legacyDayDraft).hasChanges, false)
+    assert.equal(scene.getSceneDraftChanges(legacyDay, { ...legacyDayDraft, fixedMinute: 1050 }).hasChanges, true)
+    assert.equal(scene.getSceneDraftChanges(legacyDay, { ...legacyDayDraft, fixedMinute: 720 }).hasChanges, false)
+
+    const legacyNight = scene.normalizeSceneSettings({ themeMode: 'night' })
+    const legacyNightDraft = scene.createSceneDraft(legacyNight)
+    assert.equal(scene.getSceneDraftChanges(legacyNight, legacyNightDraft).hasChanges, false)
+    assert.equal(scene.getSceneDraftChanges(legacyNight, { ...legacyNightDraft, fixedMinute: 390 }).hasChanges, true)
+    assert.equal(scene.getSceneDraftChanges(legacyNight, { ...legacyNightDraft, fixedMinute: 1260 }).hasChanges, false)
+  })
 })

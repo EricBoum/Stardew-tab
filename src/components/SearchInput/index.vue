@@ -2,9 +2,24 @@
   <div :class="['SearchInput transition-[0.3s] w-1/2 h-[62px] mt-[29vh] relative', getShadow && 'is-night']">
     <EngineSelection :model-value="selectedEngine" :engines="visibleEngines" @update:model-value="onSelectEngine" />
     <div :class="['search-rail relative w-full h-full', getShadow && 'shadow-[0_5px_40px_5px_rgba(255,255,200,0.4)]']">
-      <SpecialInput v-model="inputValue" @stardewEnter="toSearch" />
+      <SpecialInput
+        :model-value="inputValue"
+        :has-suggestions="hasSuggestions"
+        :listbox-id="SUGGESTION_LISTBOX_ID"
+        :active-suggestion-id="activeSuggestionId"
+        @update:model-value="handleInputUpdate"
+        @stardewEnter="handleEnterSearch"
+        @navigate-suggestion="handleNavigateSuggestion"
+        @dismiss-suggestions="handleDismissSuggestions"
+      />
     </div>
-    <QuickJump :list="quickJumpList" @jump="toSearch" />
+    <QuickJump
+      :list="quickJumpList"
+      :active-index="activeSuggestionIndex"
+      :listbox-id="SUGGESTION_LISTBOX_ID"
+      @jump="handleJumpSuggestion"
+      @clear-active="handleClearActiveSuggestion"
+    />
   </div>
 </template>
 
@@ -12,13 +27,22 @@
 import SpecialInput from './SpecialInput.vue'
 import EngineSelection from './EngineSelection.vue'
 import QuickJump from './QuickJump.vue'
-import { ref, watch, onMounted, computed } from 'vue'
+import { ref, shallowRef, watch, onMounted, computed } from 'vue'
 import { type INFORMATION } from '@/libs/const/index.ts'
 import type { SearchEngine } from '@/libs/const/type'
 import { buildSearchUrl } from '@/libs/searchEngines'
 import { getSearchSuggestions, type SearchSuggestionItem } from '@/libs/searchSuggestions'
 import { useSystemSettings } from '@/hooks/useSystemSettings'
 import { useSearchEngines } from '@/hooks/useSearchEngines'
+import {
+  hasSearchInputChanged,
+  moveSuggestionIndex,
+  resolveSearchSubmissionKeyword,
+  shouldApplySuggestionResponse,
+  type SuggestionNavDirection,
+} from './suggestionNavigation'
+
+const SUGGESTION_LISTBOX_ID = 'stardew-search-suggestions'
 
 const props = defineProps<{
   information: INFORMATION;
@@ -26,14 +50,30 @@ const props = defineProps<{
 }>()
 const { systemSettings: systemDetail } = useSystemSettings()
 const { visibleEngines, selectedEngine, init: initEngines, setSelected } = useSearchEngines()
-const inputValue = ref<string>('')
+const inputValue = shallowRef<string>('')
 const quickJumpList = ref<SearchSuggestionItem[]>([])
+const activeSuggestionIndex = shallowRef<number>(-1)
 let suggestionRequestId = 0
 
 // 保留原有搜索框样式，只让原本的夜间阴影跟随主题模式
 const getShadow = computed(() => {
   return props.isNightTheme
 })
+
+const hasSuggestions = computed(() => {
+  return quickJumpList.value.length > 0
+})
+
+const activeSuggestionId = computed(() => {
+  if (activeSuggestionIndex.value < 0 || activeSuggestionIndex.value >= quickJumpList.value.length) {
+    return ''
+  }
+  return `stardew-suggestion-${activeSuggestionIndex.value}`
+})
+
+const getCurrentEngineKey = (): string => {
+  return `${selectedEngine.value?.id ?? ''}:${selectedEngine.value?.suggestionProvider ?? 'auto'}`
+}
 
 const toSearch = (e: { title: string } = {title: ''}): void => {
   const keyWords = ( e.title || inputValue.value ).trim()
@@ -63,19 +103,77 @@ const openSearchUrl = (url: string): void => {
 
   window.open(url)
 }
+const handleEnterSearch = (): void => {
+  const keyword = resolveSearchSubmissionKeyword(
+    inputValue.value,
+    quickJumpList.value,
+    activeSuggestionIndex.value,
+  )
+  activeSuggestionIndex.value = -1
+  toSearch({ title: keyword })
+}
+
+const handleJumpSuggestion = (item: SearchSuggestionItem): void => {
+  activeSuggestionIndex.value = -1
+  toSearch(item)
+}
+
+const handleNavigateSuggestion = (direction: SuggestionNavDirection): void => {
+  if (!quickJumpList.value.length) {
+    activeSuggestionIndex.value = -1
+    return
+  }
+  activeSuggestionIndex.value = moveSuggestionIndex(
+    activeSuggestionIndex.value,
+    quickJumpList.value.length,
+    direction,
+  )
+}
+
+const handleClearActiveSuggestion = (): void => {
+  activeSuggestionIndex.value = -1
+}
+
+// Esc 收起建议列表并作废在途请求，保留输入框当前文本
+const handleDismissSuggestions = (): void => {
+  suggestionRequestId += 1
+  activeSuggestionIndex.value = -1
+  quickJumpList.value = []
+}
+
 const getQuickJumpList = async (): Promise<void> => {
   const keyword = inputValue.value.trim()
+  const engineKey = getCurrentEngineKey()
   const requestId = ++suggestionRequestId
+  activeSuggestionIndex.value = -1
+  quickJumpList.value = []
   if (!keyword) {
-    quickJumpList.value = []
     return
   }
 
   const provider = selectedEngine.value?.suggestionProvider ?? 'auto'
   const suggestions = await getSearchSuggestions(provider, keyword)
-  if (requestId === suggestionRequestId && keyword === inputValue.value.trim()) {
+  if (
+    shouldApplySuggestionResponse({
+      requestId,
+      latestRequestId: suggestionRequestId,
+      requestKeyword: keyword,
+      currentInputValue: inputValue.value,
+      requestEngineKey: engineKey,
+      currentEngineKey: getCurrentEngineKey(),
+    })
+  ) {
     quickJumpList.value = suggestions
+    activeSuggestionIndex.value = -1
   }
+}
+
+const handleInputUpdate = (nextValue: string): void => {
+  if (!hasSearchInputChanged(inputValue.value, nextValue)) {
+    return
+  }
+  inputValue.value = nextValue
+  void getQuickJumpList()
 }
 
 const onSelectEngine = (engine: SearchEngine) => {
@@ -87,12 +185,13 @@ onMounted(() => {
   initEngines()
 })
 
-watch(inputValue, () => {
-  getQuickJumpList()
-})
-watch(selectedEngine, () => {
-  getQuickJumpList()
-})
+watch(
+  () => getCurrentEngineKey(),
+  () => {
+    void getQuickJumpList()
+  },
+  { flush: 'sync' },
+)
 </script>
 
 <style lang="less" scoped>

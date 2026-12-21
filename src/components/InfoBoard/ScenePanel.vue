@@ -197,7 +197,9 @@
         <button
           type="button"
           data-scene-action="save"
-          class="scene-footer-btn is-primary pointer"
+          class="scene-footer-btn is-primary"
+          :class="{ pointer: canSave }"
+          :disabled="!canSave"
           @click="emit('save')"
         >
           {{ t('common.save') }}
@@ -225,10 +227,13 @@ import {
   supportsCustomWeatherIntensity
 } from '@/libs/weatherCanvas/customWeather'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   visible: boolean;
   draft: SceneDraft | null;
-}>()
+  canSave?: boolean;
+}>(), {
+  canSave: false
+})
 
 const emit = defineEmits<{
   updateDraft: [patch: Partial<SceneDraft>];
@@ -416,6 +421,17 @@ watch(() => props.visible, (isVisible, _, onCleanup) => {
 
   &.is-primary {
     .stardew-wood-btn-surface-primary();
+
+    &:disabled {
+      border-color: #7c6f64;
+      background-color: #c8c1b6;
+      color: #6b6157;
+      text-shadow: none;
+      box-shadow: inset 2px 2px 0 #ddd7ce, inset -2px -2px 0 #a39a8e, 0 1px 0 rgba(72, 27, 7, 0.16);
+      opacity: 0.85;
+      cursor: not-allowed;
+      transform: none;
+    }
   }
 }
 

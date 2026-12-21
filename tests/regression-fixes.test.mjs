@@ -119,6 +119,75 @@ describe('cross-tab system settings merge rules', () => {
     assert.equal(merged.customWeatherIconKey, 'Snowy')
     assert.equal(merged.customWeatherIntensity, 'heavy')
   })
+
+  it('omits reverted or ineffective scene field groups from save patch so other tabs are not overwritten', () => {
+    // 场景 A：本页先改时间到固定 1050 再切回 auto，仅有效修改天气为自定义暴雪
+    const revertedTimeDraft = {
+      timeMode: 'auto',
+      fixedMinute: 1050,
+      weatherDisplayMode: 'custom',
+      customWeatherIconKey: 'Snowy',
+      customWeatherIntensity: 'extreme',
+    }
+    const patchWeatherOnly = settingsMerge.pickSceneDraftPatch(defaultSettings, revertedTimeDraft, {
+      time: true,
+      weather: true,
+    })
+    assert.deepEqual(patchWeatherOnly, {
+      weatherDisplayMode: 'custom',
+      customWeatherIconKey: 'Snowy',
+      customWeatherIntensity: 'extreme',
+    })
+
+    // 另一标签页同时保存了固定黄昏 1050，合并本页补丁时不得被本页回退后的 auto 覆盖
+    const otherTabFixed = { ...defaultSettings, themeMode: 'fixed', sceneFixedMinute: 1050 }
+    const mergedWeatherOnly = settingsMerge.mergeSystemSettingsPatch(otherTabFixed, patchWeatherOnly, defaultSettings)
+    assert.equal(mergedWeatherOnly.themeMode, 'fixed')
+    assert.equal(mergedWeatherOnly.sceneFixedMinute, 1050)
+    assert.equal(mergedWeatherOnly.weatherDisplayMode, 'custom')
+    assert.equal(mergedWeatherOnly.customWeatherIconKey, 'Snowy')
+    assert.equal(mergedWeatherOnly.customWeatherIntensity, 'extreme')
+
+    // 场景 B：时间与天气全部调回与已保存生效值一致时返回空补丁，不触发持久化写入
+    const fullyRevertedDraft = {
+      timeMode: 'auto',
+      fixedMinute: 390,
+      weatherDisplayMode: 'real',
+      customWeatherIconKey: 'Snowy',
+      customWeatherIntensity: 'extreme',
+    }
+    assert.deepEqual(
+      settingsMerge.pickSceneDraftPatch(defaultSettings, fullyRevertedDraft, { time: true, weather: true }),
+      {}
+    )
+
+    // 场景 C：已保存仅固定时间、天气为自动，点恢复自动只输出时间组 themeMode: 'auto'，不覆盖另一标签页的天气改动
+    const savedFixedReal = { ...defaultSettings, themeMode: 'fixed', sceneFixedMinute: 1050 }
+    const resetDraft = {
+      timeMode: 'auto',
+      fixedMinute: 1050,
+      weatherDisplayMode: 'real',
+      customWeatherIconKey: 'Rainy',
+      customWeatherIntensity: 'medium',
+    }
+    const resetPatch = settingsMerge.pickSceneDraftPatch(savedFixedReal, resetDraft, { time: true, weather: true })
+    assert.deepEqual(resetPatch, { themeMode: 'auto' })
+    const otherTabWeather = {
+      ...savedFixedReal,
+      weatherDisplayMode: 'custom',
+      customWeatherIconKey: 'Stormy',
+    }
+    const mergedReset = settingsMerge.mergeSystemSettingsPatch(otherTabWeather, resetPatch, defaultSettings)
+    assert.equal(mergedReset.themeMode, 'auto')
+    assert.equal(mergedReset.weatherDisplayMode, 'custom')
+    assert.equal(mergedReset.customWeatherIconKey, 'Stormy')
+  })
+
+  it('keeps InfoBoard bound to local information rather than custom scene weather in App.vue', () => {
+    const appSource = readFileSync(path.join(rootDir, 'src/App.vue'), 'utf8')
+    assert.match(appSource, /<InfoBoard[\s\S]*?:information="information"/)
+    assert.equal(appSource.includes('displayInformation'), false)
+  })
 })
 
 describe('abnormal migration protection rules', () => {

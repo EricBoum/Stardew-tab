@@ -4,17 +4,17 @@
     <Landscape
       :minute="sceneMinute"
       :moving="active && isAutoTime"
-      :weather="displayWeather.today.iconKey"
+      :weather="sceneTodayWeather.iconKey"
     />
     <!--天气动效-->
     <Weather
       :active="active"
-      :weather-key="displayWeather.today.weatherKey"
+      :weather-key="sceneTodayWeather.weatherKey"
       :custom-weather-intensity="getCustomWeatherIntensity"
     />
     <!--信息看板-->
     <InfoBoard
-      :information="displayInformation"
+      :information="information"
       :weather-location-status="weatherLocationStatus"
       :weather-permission-status="weatherPermissionStatus"
       :weather-location-loading="weatherLocationLoading"
@@ -28,13 +28,14 @@
     <ScenePanel
       :visible="scenePanelVisible"
       :draft="sceneDraft"
+      :can-save="canSaveScene"
       @update-draft="handleUpdateSceneDraft"
       @reset-auto="handleResetSceneDraft"
       @cancel="handleCancelScenePanel"
       @save="handleSaveScenePanel"
     />
     <!--输入框-->
-    <SearchInput :information="displayInformation" :is-night-theme="isNightTheme" />
+    <SearchInput :information="information" :is-night-theme="isNightTheme" />
     <!--快捷导航栏-->
     <Navigation v-if="showBottomLink" ref="NavigationRef" @handleOpenLinkBox="handleOpenLinkBox" />
     <!--电量-->
@@ -67,13 +68,14 @@ import {
 import { useI18n } from 'vue-i18n'
 import { useSystemSettings } from '@/hooks/useSystemSettings'
 import {
-  createCustomTodayWeather,
   resolveCustomWeatherIntensity
 } from '@/libs/weatherCanvas/customWeather'
 import {
   createSceneDraft,
+  getSceneDraftChanges,
   resetSceneDraftToAuto,
   resolveEffectiveScene,
+  resolveSceneTodayWeather,
   type SceneDraft
 } from '@/libs/scene'
 import {
@@ -99,6 +101,8 @@ const scenePanelVisible = shallowRef<boolean>(false)
 const sceneDraft = ref<SceneDraft | null>(null)
 const sceneDirty = ref<SceneDraftDirtyFlags>({ time: false, weather: false })
 const effectiveScene = computed(() => resolveEffectiveScene(systemDetail.value, sceneDraft.value))
+const sceneDraftChanges = computed(() => getSceneDraftChanges(systemDetail.value, sceneDraft.value))
+const canSaveScene = computed(() => sceneDraftChanges.value.hasChanges)
 const isAutoTime = computed(() => effectiveScene.value.themeMode === 'auto')
 const sceneMinute = computed(() => getSceneMinute(
   effectiveScene.value.themeMode,
@@ -139,24 +143,9 @@ const isNightTheme = computed(() => phase.value === 'night' || phase.value === '
 const showBottomLink = computed(() => {
   return systemDetail.value.bottomLinkShow && !linkBoxShow.value
 })
-// 页面展示用天气：自定义模式只覆盖今日图标和动效 code，不写回真实天气缓存
-const displayWeather = computed<INFORMATION['weather']>(() => {
-  if (effectiveScene.value.weatherDisplayMode === 'custom') {
-    return {
-      today: createCustomTodayWeather(effectiveScene.value.customWeatherIconKey),
-      tomorrow: information.weather.tomorrow
-    }
-  }
-
-  return information.weather
-})
-const displayInformation = computed<INFORMATION>(() => {
-  return {
-    season: information.season,
-    week: information.week,
-    time: information.time,
-    weather: displayWeather.value
-  }
+// 场景渲染用天气：自定义模式仅影响山谷背景与降水特效，看板始终展示当地预报
+const sceneTodayWeather = computed<INFORMATION['weather']['today']>(() => {
+  return resolveSceneTodayWeather(information.weather.today, effectiveScene.value)
 })
 const getCustomWeatherIntensity = computed<CustomWeatherIntensity | undefined>(() => {
   return resolveCustomWeatherIntensity(
@@ -279,11 +268,11 @@ watch(isAutoTime, (auto) => {
   }
 })
 
-// 跨标签页设置同步到达时，仅更新当前场景面板草稿中尚未被用户改动的字段组
+// 跨标签页设置同步到达时，仅更新当前场景面板草稿中尚未产生有效改动的字段组
 watch(systemDetail, (nextSettings) => {
   if (!scenePanelVisible.value || !sceneDraft.value) return
   const synced = createSceneDraft(nextSettings)
-  sceneDraft.value = {
+  const nextDraft: SceneDraft = {
     ...sceneDraft.value,
     ...(sceneDirty.value.time ? {} : {
       timeMode: synced.timeMode,
@@ -294,6 +283,12 @@ watch(systemDetail, (nextSettings) => {
       customWeatherIconKey: synced.customWeatherIconKey,
       customWeatherIntensity: synced.customWeatherIntensity
     })
+  }
+  sceneDraft.value = nextDraft
+  const nextChanges = getSceneDraftChanges(nextSettings, nextDraft)
+  sceneDirty.value = {
+    time: nextChanges.time,
+    weather: nextChanges.weather
   }
 })
 
@@ -307,29 +302,30 @@ const handleOpenScenePanel = async (): Promise<void> => {
   }
   scenePanelVisible.value = true
 }
-// 实时预览场景草稿改动，不写入持久化设置，并记录本次改动涉及的字段组
+// 实时预览场景草稿改动，不写入持久化设置，并按实际生效配置同步各字段组脏状态
 const handleUpdateSceneDraft = (patch: Partial<SceneDraft>): void => {
   if (!sceneDraft.value) return
-  if ('timeMode' in patch || 'fixedMinute' in patch) {
-    sceneDirty.value.time = true
-  }
-  if (
-    'weatherDisplayMode' in patch ||
-    'customWeatherIconKey' in patch ||
-    'customWeatherIntensity' in patch
-  ) {
-    sceneDirty.value.weather = true
-  }
-  sceneDraft.value = {
+  const nextDraft: SceneDraft = {
     ...sceneDraft.value,
     ...patch
   }
+  sceneDraft.value = nextDraft
+  const nextChanges = getSceneDraftChanges(systemDetail.value, nextDraft)
+  sceneDirty.value = {
+    time: nextChanges.time,
+    weather: nextChanges.weather
+  }
 }
-// 恢复自动仅更新草稿的时间和天气为跟随模式
+// 恢复自动仅更新草稿的时间和天气为跟随模式，并按实际变化更新脏状态
 const handleResetSceneDraft = (): void => {
   if (!sceneDraft.value) return
-  sceneDirty.value = { time: true, weather: true }
-  sceneDraft.value = resetSceneDraftToAuto(sceneDraft.value)
+  const nextDraft = resetSceneDraftToAuto(sceneDraft.value)
+  sceneDraft.value = nextDraft
+  const nextChanges = getSceneDraftChanges(systemDetail.value, nextDraft)
+  sceneDirty.value = {
+    time: nextChanges.time,
+    weather: nextChanges.weather
+  }
 }
 // 取消/关闭/Esc 丢弃草稿并回到已保存场景
 const handleCancelScenePanel = (): void => {
@@ -337,19 +333,20 @@ const handleCancelScenePanel = (): void => {
   sceneDraft.value = null
   sceneDirty.value = { time: false, weather: false }
 }
-// 保存时仅按改动字段组增量合并持久化，避免覆盖其他标签页的独立设置
+// 保存时仅按实际产生有效变更的字段组增量合并持久化，未变不写入，避免覆盖其他标签页设置
 const handleSaveScenePanel = async (): Promise<void> => {
   if (!sceneDraft.value) {
     scenePanelVisible.value = false
     return
   }
   const patch = pickSceneDraftPatch(systemDetail.value, sceneDraft.value, sceneDirty.value)
+  if (!Object.keys(patch).length) {
+    return
+  }
   scenePanelVisible.value = false
   sceneDraft.value = null
   sceneDirty.value = { time: false, weather: false }
-  if (Object.keys(patch).length) {
-    await patchSystemSettings(patch)
-  }
+  await patchSystemSettings(patch)
 }
 
 // 打开linkBox弹窗
