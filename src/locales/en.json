@@ -41,7 +41,14 @@
     "deleteConfirm": "Delete operation is irreversible, continue?",
     "uploadConfirm": "Upload will overwrite local shortcuts, confirm?",
     "addSuccess": "Added Successfully",
-    "categoryFull": "Current category is full, please choose another"
+    "categoryFull": "Current category is full, please choose another",
+    "importInvalidJson": "Import failed: the file is not valid JSON. Your existing shortcuts were kept.",
+    "importEmpty": "Import failed: the backup contains no valid folders. Your existing shortcuts were kept.",
+    "importInvalidData": "Import failed: the backup contains invalid folder or shortcut data. Your existing shortcuts were kept.",
+    "importReadFailed": "Import failed: could not read the selected file. Your existing shortcuts were kept.",
+    "saveFailed": "Save failed. Your changes were kept. Please try again.",
+    "editTargetChanged": "This shortcut was deleted or moved in another tab. Changes were not saved.",
+    "categoryTargetChanged": "This folder was deleted in another tab. Changes were not saved."
   },
   "link": {
     "website": "Website",
@@ -278,6 +285,14 @@
     "weatherStormy": "Stormy",
     "weatherSnowy": "Snowy",
     "intensityTitle": "Intensity",
+    "moreOptions": "More Scene Options",
+    "celestialTitle": "Sun & Moon",
+    "celestialAuto": "Auto",
+    "celestialShow": "Show",
+    "celestialHide": "Hide",
+    "skyTitle": "Sky Palette",
+    "skyWeather": "Follow Weather",
+    "skyClear": "Clear Sky",
     "resetAuto": "Use Auto"
   }
 }

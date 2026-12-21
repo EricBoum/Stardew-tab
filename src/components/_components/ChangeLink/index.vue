@@ -181,7 +181,15 @@
         </div>
 
         <footer class="site-dialog-footer">
-          <button type="button" class="site-save-btn pointer" @click="save">
+          <p v-if="errorMessage" class="site-save-error" role="alert">
+            {{ errorMessage }}
+          </p>
+          <button
+            type="button"
+            class="site-save-btn pointer"
+            :disabled="isSaving"
+            @click="save"
+          >
             {{ $t('common.save') }}
           </button>
         </footer>
@@ -197,8 +205,10 @@ import StardewInput from '@/components/_components/StardewInput/index.vue'
 import PixelIconDialog from '@/components/_components/PixelIconDialog/index.vue'
 import { useBuiltinIcon } from '@/hooks/useBuiltinIcon'
 import LinkIcon from '@/components/_common/LinkIcon/index.vue'
-import { defineAsyncComponent, computed, ref, shallowRef, useTemplateRef } from 'vue'
+import { defineAsyncComponent, computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import type { LINK_ITEM_TYPE } from '@/libs/const/type.ts'
+import type { LinkMutationMode, LinkSaveResult } from '@/libs/index.ts'
+import type { LinkDragListType } from '@/libs/linkDragMerge'
 import { useI18n } from 'vue-i18n'
 import { getIconBlob, saveIconBlob } from '@/libs/db/iconRepository'
 import { resolveFavicon } from '@/libs/favicon'
@@ -215,6 +225,24 @@ interface ICON_SOURCE {
   source: IconSource,
   label: string
 }
+
+export interface ChangeLinkShowOptions {
+  mode?: LinkMutationMode;
+  targetType?: LinkDragListType;
+  tabId?: string | number;
+}
+
+export interface ChangeLinkCommitPayload {
+  mode: LinkMutationMode;
+  targetType: LinkDragListType;
+  targetId?: string | number;
+  tabId?: string | number;
+  data: LINK_ITEM_TYPE;
+}
+
+const props = defineProps<{
+  commitHandler?: (payload: ChangeLinkCommitPayload) => Promise<LinkSaveResult | boolean>;
+}>()
 
 const emit = defineEmits([ 'on-commit' ])
 const PixelIconDialogRef = useTemplateRef('PixelIconDialogRef')
@@ -254,6 +282,12 @@ const formData = ref<LINK_ITEM_TYPE>({
 const visible = shallowRef<boolean>(false) // 弹窗显示状态
 const isEdit = shallowRef<boolean>(false) // 是否编辑状态
 const isFetchingIcon = shallowRef<boolean>(false)
+const isSaving = shallowRef<boolean>(false)
+const errorMessage = shallowRef<string>('')
+const sessionMode = shallowRef<LinkMutationMode>('create')
+const sessionTargetType = shallowRef<LinkDragListType>('current')
+const sessionTargetId = shallowRef<string | number | undefined>(undefined)
+const sessionTabId = shallowRef<string | number | undefined>(undefined)
 const currentIconSource = computed<IconSource>(() => formData.value.iconSource || (formData.value.type === 'text' ? 'text' : 'favicon'))
 const selectedBuiltinIcon = useBuiltinIcon(() => formData.value.builtinIconKey)
 const selectedBuiltinIconName = computed(() => selectedBuiltinIcon.value ? getBuiltinIconDisplayName(selectedBuiltinIcon.value, t, te) : '')
@@ -274,15 +308,22 @@ const normalizeLinkIconSource = (item: LINK_ITEM_TYPE): LINK_ITEM_TYPE => {
   }
 }
 
-const show = (item?: LINK_ITEM_TYPE) => {
-  // 先判断当前是新增还是编辑
-  if (item?.id) {
-    isEdit.value = true
+const show = (item?: LINK_ITEM_TYPE, options?: ChangeLinkShowOptions) => {
+  const mode: LinkMutationMode = options?.mode ?? (item?.id ? 'edit' : 'create')
+  const targetType: LinkDragListType = options?.targetType ?? (item?.parentId ? 'current' : 'common')
+  sessionMode.value = mode
+  sessionTargetType.value = targetType
+  sessionTargetId.value = mode === 'edit' ? item?.id : undefined
+  sessionTabId.value = options?.tabId ?? (targetType === 'current' ? item?.parentId : undefined)
+  isEdit.value = mode === 'edit'
+  errorMessage.value = ''
+  isSaving.value = false
+
+  if (mode === 'edit' && item) {
     formData.value = normalizeLinkIconSource(item)
   } else {
-    isEdit.value = false
     formData.value = {
-      parentId: item!.parentId,
+      parentId: sessionTabId.value ?? item?.parentId ?? '',
       id: '',
       name: '',
       url: '',
@@ -299,7 +340,28 @@ const show = (item?: LINK_ITEM_TYPE) => {
   visible.value = true
 }
 const hide = () => {
+  if (isSaving.value) {
+    return
+  }
+  errorMessage.value = ''
   visible.value = false
+}
+
+const resolveSaveErrorMessage = (result: LinkSaveResult | boolean): string => {
+  if (typeof result === 'boolean') {
+    return t('message.saveFailed')
+  }
+  if (
+    result.reason === 'target-missing' ||
+    result.reason === 'target-moved' ||
+    result.reason === 'parent-missing'
+  ) {
+    return t('message.editTargetChanged')
+  }
+  if (result.reason === 'target-full') {
+    return t('message.categoryFull')
+  }
+  return t('message.saveFailed')
 }
 
 const clearIcon = () => {
@@ -318,20 +380,61 @@ const isValidUrl = (url: string): boolean => {
   }
 }
 
-// 保存网站
+// 保存网站：明确新增/编辑意图，仅持久化成功后关闭，失败保留表单并提示
 const save = async (): Promise<undefined> => {
-  // 判断当前是编辑还是新增
-  let temp = {
+  if (isSaving.value) {
+    return
+  }
+  const mode = sessionMode.value
+  const temp: LINK_ITEM_TYPE = {
     ...formData.value,
     type: currentIconSource.value === 'text' ? 'text' : 'img',
     iconSource: currentIconSource.value
   }
-  if (!formData.value.id) {
+  if (mode === 'edit' && sessionTargetId.value !== undefined) {
+    temp.id = sessionTargetId.value
+  } else if (mode === 'create' && !temp.id) {
     temp.id = Date.now()
   }
-  emit('on-commit', temp)
-  hide()
+
+  if (!props.commitHandler) {
+    emit('on-commit', temp)
+    hide()
+    return
+  }
+
+  isSaving.value = true
+  errorMessage.value = ''
+  try {
+    const result = await props.commitHandler({
+      mode,
+      targetType: sessionTargetType.value,
+      targetId: sessionTargetId.value,
+      tabId: sessionTabId.value,
+      data: temp
+    })
+    const ok = typeof result === 'boolean' ? result : Boolean(result?.ok)
+    if (ok) {
+      isSaving.value = false
+      errorMessage.value = ''
+      visible.value = false
+      return
+    }
+    errorMessage.value = resolveSaveErrorMessage(result)
+  } catch (error) {
+    console.warn('Failed to save website', error)
+    errorMessage.value = t('message.saveFailed')
+  } finally {
+    isSaving.value = false
+  }
 }
+
+watch(visible, (nextVisible) => {
+  if (!nextVisible) {
+    errorMessage.value = ''
+    isSaving.value = false
+  }
+})
 
 // 使用默认图标
 const useDefaultIcon = async (forceRefresh = false): Promise<void> => {
@@ -798,6 +901,26 @@ defineExpose({
 
 .site-dialog-footer {
   .stardew-dialog-footer();
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.site-save-error {
+  width: 100%;
+  margin: 0;
+  padding: 6px 10px;
+  border: 2px solid #8f3d27;
+  border-radius: 2px;
+  background-color: #f8d18a;
+  color: #7b312a;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  box-shadow: inset 1px 1px 0 #ffefc4;
 }
 
 .site-save-btn {
@@ -806,6 +929,11 @@ defineExpose({
   min-height: 38px;
   padding: 6px 28px;
   font-size: 15px;
+
+  &:disabled {
+    opacity: 0.7;
+    cursor: default;
+  }
 }
 
 @media (max-width: 760px) {

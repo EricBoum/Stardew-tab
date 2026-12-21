@@ -41,7 +41,14 @@
     "deleteConfirm": "削除操作は元に戻せません。続行しますか？",
     "uploadConfirm": "アップロードするとローカルのショートカットリストが上書きされます。続行しますか？",
     "addSuccess": "追加成功",
-    "categoryFull": "現在のカテゴリは満杯です。別のカテゴリを選択してください"
+    "categoryFull": "現在のカテゴリは満杯です。別のカテゴリを選択してください",
+    "importInvalidJson": "インポートに失敗しました：有効な JSON ファイルではありません。既存のショートカットは保持されます。",
+    "importEmpty": "インポートに失敗しました：有効なフォルダが含まれていません。既存のショートカットは保持されます。",
+    "importInvalidData": "インポートに失敗しました：無効なフォルダまたはリンクデータが含まれています。既存のショートカットは保持されます。",
+    "importReadFailed": "インポートに失敗しました：選択したファイルを読み込めませんでした。既存のショートカットは保持されます。",
+    "saveFailed": "保存に失敗しました。入力内容は保持されています。後ほどお試しください。",
+    "editTargetChanged": "このショートカットは他のタブで削除または移動されたため保存できませんでした。",
+    "categoryTargetChanged": "このフォルダは他のタブで削除されたため保存できませんでした。"
   },
   "link": {
     "website": "ウェブサイト",
@@ -278,6 +285,14 @@
     "weatherStormy": "嵐",
     "weatherSnowy": "雪",
     "intensityTitle": "天気の強さ",
+    "moreOptions": "その他のシーン設定",
+    "celestialTitle": "太陽と月",
+    "celestialAuto": "自動",
+    "celestialShow": "表示",
+    "celestialHide": "非表示",
+    "skyTitle": "空の色",
+    "skyWeather": "天気に連動",
+    "skyClear": "晴れた空",
     "resetAuto": "自動に戻す"
   }
 }

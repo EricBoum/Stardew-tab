@@ -41,7 +41,14 @@
     "deleteConfirm": "삭제 작업은 되돌릴 수 없습니다. 계속하시겠습니까?",
     "uploadConfirm": "업로드하면 로컬 바로가기 목록이 덮어씌워집니다. 계속하시겠습니까?",
     "addSuccess": "추가 성공",
-    "categoryFull": "현재 카테고리가 가득 찼습니다. 다른 카테고리를 선택하세요"
+    "categoryFull": "현재 카테고리가 가득 찼습니다. 다른 카테고리를 선택하세요",
+    "importInvalidJson": "가져오기 실패: 유효한 JSON 파일이 아닙니다. 기존 바로가기는 유지됩니다.",
+    "importEmpty": "가져오기 실패: 백업에 유효한 폴더가 없습니다. 기존 바로가기는 유지됩니다.",
+    "importInvalidData": "가져오기 실패: 백업에 유효하지 않은 폴더 또는 링크 데이터가 포함되어 있습니다. 기존 바로가기는 유지됩니다.",
+    "importReadFailed": "가져오기 실패: 선택한 파일을 읽을 수 없습니다. 기존 바로가기는 유지됩니다.",
+    "saveFailed": "저장에 실패했습니다. 입력한 내용은 유지되었으며 잠시 후 다시 시도해 주세요.",
+    "editTargetChanged": "이 바로가기는 다른 탭에서 삭제되었거나 이동되어 저장되지 않았습니다.",
+    "categoryTargetChanged": "이 폴더는 다른 탭에서 삭제되어 저장되지 않았습니다."
   },
   "link": {
     "website": "웹사이트",
@@ -278,6 +285,14 @@
     "weatherStormy": "폭풍",
     "weatherSnowy": "눈",
     "intensityTitle": "날씨 강도",
+    "moreOptions": "추가 장면 옵션",
+    "celestialTitle": "해와 달 표시",
+    "celestialAuto": "자동",
+    "celestialShow": "표시",
+    "celestialHide": "숨기기",
+    "skyTitle": "하늘 색감",
+    "skyWeather": "날씨 따름",
+    "skyClear": "맑은 하늘",
     "resetAuto": "자동 복원"
   }
 }

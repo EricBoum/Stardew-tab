@@ -43,8 +43,12 @@ const show = ({e, detail}: { e: MouseEvent, detail: any }) => {
 }
 const hide = () => {
   visible.value = false
+  tempDetail.value = null
 }
 const handleClick = (key: 'on-edit' | 'on-delete') => {
+  if (!visible.value) {
+    return
+  }
   emit(key, tempDetail.value)
 }
 

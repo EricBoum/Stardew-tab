@@ -41,7 +41,14 @@
     "deleteConfirm": "La operación de eliminación es irreversible, ¿desea continuar",
     "uploadConfirm": "La carga sobrescribirá la lista local de accesos directos, ¿confirma la operación",
     "addSuccess": "Agregado con éxito",
-    "categoryFull": "El número de enlaces en esta categoría está completo, elija otra"
+    "categoryFull": "El número de enlaces en esta categoría está completo, elija otra",
+    "importInvalidJson": "Error al importar: el archivo no es un JSON válido. Se conservaron tus accesos directos actuales.",
+    "importEmpty": "Error al importar: la copia de seguridad no contiene carpetas válidas. Se conservaron tus accesos directos actuales.",
+    "importInvalidData": "Error al importar: la copia de seguridad contiene carpetas o enlaces no válidos. Se conservaron tus accesos directos actuales.",
+    "importReadFailed": "Error al importar: no se pudo leer el archivo seleccionado. Se conservaron tus accesos directos actuales.",
+    "saveFailed": "Error al guardar. Tus cambios se conservaron; inténtalo de nuevo.",
+    "editTargetChanged": "Este acceso directo se eliminó o movió en otra pestaña y no se guardó.",
+    "categoryTargetChanged": "Esta carpeta se eliminó en otra pestaña y no se guardó."
   },
   "link": {
     "website": "Sitio web",
@@ -278,6 +285,14 @@
     "weatherStormy": "Tormenta",
     "weatherSnowy": "Nieve",
     "intensityTitle": "Intensidad",
+    "moreOptions": "Más opciones de escena",
+    "celestialTitle": "Sol y luna",
+    "celestialAuto": "Auto",
+    "celestialShow": "Mostrar",
+    "celestialHide": "Ocultar",
+    "skyTitle": "Color del cielo",
+    "skyWeather": "Seguir clima",
+    "skyClear": "Cielo despejado",
     "resetAuto": "Automático"
   }
 }

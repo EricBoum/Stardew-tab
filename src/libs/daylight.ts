@@ -1,4 +1,4 @@
-import type { ThemeMode } from './const/type'
+import type { SceneCelestialMode, SceneSkyMode, ThemeMode } from './const/type'
 import type { WeatherIconKey } from './const/weatherMap'
 
 export const DEFAULT_SCENE_FIXED_MINUTE = 720
@@ -142,6 +142,21 @@ const rainSkyTint = 0xbddff6
 const hex = (color: number) => '#' + color.toString(16).padStart(6, '0')
 const isClearWeather = (weather: WeatherIconKey) => !palettes[weather] && weather !== 'Rainy'
 
+export interface LandscapeOptions {
+  celestialMode?: SceneCelestialMode
+  skyMode?: SceneSkyMode
+}
+
+// 解析日月是否显示：自动模式沿用原场景天气规则，与天空配色选择解耦。
+export const resolveShowCelestial = (
+  weather: WeatherIconKey,
+  celestialMode: SceneCelestialMode = 'auto'
+): boolean => {
+  if (celestialMode === 'show') return true
+  if (celestialMode === 'hide') return false
+  return isClearWeather(weather)
+}
+
 // 固定云海沿用 1920 × 1080 坐标系的第 390–840 行，用于将视口纵向百分比换算到云海元素内部。
 const BANK_TOP_PERCENT = (390 / 1080) * 100
 const BANK_HEIGHT_PERCENT = (450 / 1080) * 100
@@ -175,9 +190,13 @@ export interface CloudMaskResult {
   cloudGradients: string[]
 }
 
-// 计算晴天云海与浮云在日月附近的局部透光径向遮罩，支持晨昏日月短时共存并在非晴天与纯夜间自动清零。
-export const getCloudMasks = (minute: number, weather: WeatherIconKey): CloudMaskResult => {
-  if (!isClearWeather(weather)) {
+// 计算日月显示时云海与浮云在天体附近的局部透光径向遮罩，支持晨昏日月短时共存并在隐藏或纯夜间自动清零。
+export const getCloudMasks = (
+  minute: number,
+  weather: WeatherIconKey,
+  celestialMode: SceneCelestialMode = 'auto'
+): CloudMaskResult => {
+  if (!resolveShowCelestial(weather, celestialMode)) {
     return { bankGradients: [], cloudGradients: [] }
   }
 
@@ -220,11 +239,20 @@ export const getCloudMasks = (minute: number, weather: WeatherIconKey): CloudMas
   return { bankGradients, cloudGradients }
 }
 
-export const getLandscape = (minute: number, weather: WeatherIconKey) => {
+export const getLandscape = (
+  minute: number,
+  weather: WeatherIconKey,
+  options?: LandscapeOptions
+) => {
   const light = getLight(minute)
-  const palette = palettes[weather]
-  const rainy = weather === 'Rainy'
-  const obscured = !isClearWeather(weather)
+  const celestialMode = options?.celestialMode ?? 'auto'
+  const skyMode = options?.skyMode ?? 'weather'
+  const showCelestial = resolveShowCelestial(weather, celestialMode)
+  // 晴朗天空沿用晴天昼夜配色与星空萤火虫规则，跟随天气维持既有天气配色与星空规则。
+  const effectiveSkyWeather: WeatherIconKey = skyMode === 'clear' ? 'Sunny' : weather
+  const palette = palettes[effectiveSkyWeather]
+  const rainy = effectiveSkyWeather === 'Rainy'
+  const skyObscured = !isClearWeather(effectiveSkyWeather)
   const { daylight } = light
   // 阴雨保留晨昏的暖色和深夜的暗部，只在日间完整应用天气色板。
   const amount = daylight * daylight
@@ -241,12 +269,14 @@ export const getLandscape = (minute: number, weather: WeatherIconKey) => {
   const rainWash = rainy ? .25 * amount : 0
   const top = rainWash ? blend(baseTop, rainSkyTint, rainWash) : baseTop
   const middle = rainWash ? blend(baseMiddle, rainSkyTint, rainWash) : baseMiddle
-  const dayShade = weather === 'Stormy' ? .26 : 0
+  const dayShade = effectiveSkyWeather === 'Stormy' ? .26 : 0
   const shade = blend(baseTop, rim, .42)
 
   return {
-    clear: !obscured,
-    stars: obscured ? 0 : light.stars,
+    clear: showCelestial,
+    showCelestial,
+    skyClear: !skyObscured,
+    stars: skyObscured ? 0 : light.stars,
     style: {
       '--sky-top': hex(top),
       '--sky-middle': hex(middle),

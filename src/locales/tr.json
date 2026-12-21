@@ -41,7 +41,14 @@
     "deleteConfirm": "Silme işlemi geri alınamaz, devam edilsin mi?",
     "uploadConfirm": "Yükleme yerel kısayolların üzerine yazacak, onaylıyor musunuz?",
     "addSuccess": "Başarıyla Eklendi",
-    "categoryFull": "Mevcut kategori dolu, lütfen başka bir kategori seçin"
+    "categoryFull": "Mevcut kategori dolu, lütfen başka bir kategori seçin",
+    "importInvalidJson": "İçe aktarma başarısız: dosya geçerli bir JSON değil. Mevcut kısayollarınız korundu.",
+    "importEmpty": "İçe aktarma başarısız: yedekte geçerli klasör bulunmuyor. Mevcut kısayollarınız korundu.",
+    "importInvalidData": "İçe aktarma başarısız: yedek geçersiz klasör veya bağlantı verisi içeriyor. Mevcut kısayollarınız korundu.",
+    "importReadFailed": "İçe aktarma başarısız: seçilen dosya okunamadı. Mevcut kısayollarınız korundu.",
+    "saveFailed": "Kaydetme başarısız oldu. Değişiklikleriniz korundu, lütfen tekrar deneyin.",
+    "editTargetChanged": "Bu kısayol başka bir sekmede silindi veya taşındı, kaydedilmedi.",
+    "categoryTargetChanged": "Bu klasör başka bir sekmede silindi, kaydedilmedi."
   },
   "link": {
     "website": "Web Sitesi",
@@ -278,6 +285,14 @@
     "weatherStormy": "Fırtına",
     "weatherSnowy": "Kar",
     "intensityTitle": "Yoğunluk",
+    "moreOptions": "Daha Fazla Sahne Ayarı",
+    "celestialTitle": "Güneş ve Ay",
+    "celestialAuto": "Otomatik",
+    "celestialShow": "Göster",
+    "celestialHide": "Gizle",
+    "skyTitle": "Gökyüzü Rengi",
+    "skyWeather": "Havaya Göre",
+    "skyClear": "Açık Gökyüzü",
     "resetAuto": "Otomatik"
   }
 }

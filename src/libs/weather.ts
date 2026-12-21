@@ -2,6 +2,7 @@ import axios from 'axios'
 import { useStorage } from './storage.ts'
 import { WEATHER_ICON_MAP } from './const/weatherMap.ts'
 import { type INFORMATION, VERSION } from '@/libs/const'
+import { getLocalDayKey, shouldOverwriteWeatherCache } from './weatherRefresh'
 
 type WeatherData = INFORMATION['weather']
 
@@ -119,7 +120,14 @@ async function getCoords(): Promise<WeatherCoords> {
   return getBrowserCoords()
 }
 
-async function requestQWeatherByCoords(coords: WeatherCoords): Promise<WeatherResult> {
+// 单页递增请求序号，防止跨日或连续请求乱序返回时旧响应先一步覆写持久化缓存
+let latestWeatherWriteSeq = 0
+
+async function requestQWeatherByCoords(
+  coords: WeatherCoords,
+  requestStartedAt: number = Date.now(),
+  writeSeq: number = ++latestWeatherWriteSeq
+): Promise<WeatherResult> {
   const weatherRes = await axios.get(import.meta.env.VITE_QWEATHER_API, {
     params: {
       location: `${ coords.longitude },${ coords.latitude }`,
@@ -135,7 +143,10 @@ async function requestQWeatherByCoords(coords: WeatherCoords): Promise<WeatherRe
     tomorrow: dealWithWeather(tomorrowIconDay),
   }
 
-  await setWeather(returnData, 'success', coords)
+  // 已被更新请求取代的过期慢响应不得写回缓存
+  if (writeSeq === latestWeatherWriteSeq) {
+    await setWeather(returnData, 'success', coords, requestStartedAt)
+  }
   return {
     data: returnData,
     locationStatus: 'success',
@@ -143,9 +154,12 @@ async function requestQWeatherByCoords(coords: WeatherCoords): Promise<WeatherRe
   }
 }
 
-export const byQWeather = async (): Promise<WeatherResult> => {
+export const byQWeather = async (
+  requestStartedAt: number = Date.now(),
+  writeSeq: number = ++latestWeatherWriteSeq
+): Promise<WeatherResult> => {
   const coords = await getCoords()
-  return requestQWeatherByCoords(coords)
+  return requestQWeatherByCoords(coords, requestStartedAt, writeSeq)
 }
 
 export function dealWithWeather(iconCode: string) {
@@ -169,22 +183,33 @@ export function dealWithWeather(iconCode: string) {
 export const setWeather = async (
   data: WeatherData,
   locationStatus: WeatherLocationStatus,
-  coords?: WeatherCoords
+  coords?: WeatherCoords,
+  timestamp: number = Date.now()
 ) => {
-  const cached = {
-    version: VERSION,
-    data,
-    timestamp: Date.now(),
-    locationStatus,
-    coords
+  const { getStorage, setStorage } = useStorage()
+  try {
+    const existingCache = await getStorage<WeatherCache>('weather_cache')
+    if (!shouldOverwriteWeatherCache(existingCache, timestamp, VERSION)) {
+      return
+    }
+    const cached = {
+      version: VERSION,
+      data,
+      timestamp,
+      locationStatus,
+      coords
+    }
+    await setStorage('weather_cache', cached)
+  } catch (error) {
+    console.warn('Failed to persist weather cache', error)
   }
-  await useStorage().setStorage('weather_cache', cached)
 }
 
-const isSameDay = (timestamp: number): boolean => {
-  const todayStr = new Date().toDateString()
-  const cacheStr = new Date(timestamp).toDateString()
-  return todayStr === cacheStr
+const isSameDay = (timestamp: number, referenceNow: number = Date.now()): boolean => {
+  if (!Number.isFinite(timestamp)) {
+    return false
+  }
+  return getLocalDayKey(new Date(timestamp)) === getLocalDayKey(new Date(referenceNow))
 }
 
 const getValidWeatherCache = (cache?: WeatherCache): WeatherResult | null => {
@@ -206,6 +231,7 @@ const getValidWeatherCache = (cache?: WeatherCache): WeatherResult | null => {
 }
 
 export const getWeatherData = async (): Promise<WeatherResult> => {
+  const requestStartedAt = Date.now()
   const permissionState = await getWeatherPermissionStatus()
 
   if (permissionState === 'prompt') {
@@ -220,6 +246,7 @@ export const getWeatherData = async (): Promise<WeatherResult> => {
     throw new WeatherLocationError('failed', 'Unable to verify location permission')
   }
 
+  const writeSeq = ++latestWeatherWriteSeq
   const cache = await useStorage().getStorage<WeatherCache>('weather_cache')
   const validCache = getValidWeatherCache(cache)
 
@@ -228,7 +255,7 @@ export const getWeatherData = async (): Promise<WeatherResult> => {
   }
 
   try {
-    return await byQWeather()
+    return await byQWeather(requestStartedAt, writeSeq)
   } catch (error) {
     if (error instanceof WeatherLocationError) {
       throw error
@@ -238,8 +265,10 @@ export const getWeatherData = async (): Promise<WeatherResult> => {
 }
 
 export const requestBrowserWeatherLocation = async (): Promise<WeatherLocationResult> => {
+  const requestStartedAt = Date.now()
+  const writeSeq = ++latestWeatherWriteSeq
   const coords = await getBrowserCoords()
-  const weatherResult = await requestQWeatherByCoords(coords)
+  const weatherResult = await requestQWeatherByCoords(coords, requestStartedAt, writeSeq)
 
   return {
     permissionStatus: 'granted',

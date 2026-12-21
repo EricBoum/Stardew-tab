@@ -41,7 +41,14 @@
     "deleteConfirm": "L'operació de supressió és irreversible, voleu continuar?",
     "uploadConfirm": "La pujada sobreescriurà les dreceres locals, confirmeu?",
     "addSuccess": "S'ha afegit correctament",
-    "categoryFull": "La categoria actual és plena, trieu-ne una altra"
+    "categoryFull": "La categoria actual és plena, trieu-ne una altra",
+    "importInvalidJson": "Error d'importació: el fitxer no és un JSON vàlid. S'han conservat les dreceres actuals.",
+    "importEmpty": "Error d'importació: la còpia no conté cap carpeta vàlida. S'han conservat les dreceres actuals.",
+    "importInvalidData": "Error d'importació: la còpia conté dades de carpeta o drecera no vàlides. S'han conservat les dreceres actuals.",
+    "importReadFailed": "Error d'importació: no s'ha pogut llegir el fitxer seleccionat. S'han conservat les dreceres actuals.",
+    "saveFailed": "No s’ha pogut desar. S’han conservat els canvis; torna-ho a provar.",
+    "editTargetChanged": "Aquest accés directe s’ha eliminat o mogut en una altra pestanya i no s’ha desat.",
+    "categoryTargetChanged": "Aquesta carpeta s’ha eliminat en una altra pestanya i no s’ha desat."
   },
   "link": {
     "website": "Lloc web",
@@ -278,6 +285,14 @@
     "weatherStormy": "Tempesta",
     "weatherSnowy": "Neu",
     "intensityTitle": "Intensitat",
+    "moreOptions": "Més opcions d'escena",
+    "celestialTitle": "Sol i lluna",
+    "celestialAuto": "Auto",
+    "celestialShow": "Mostra",
+    "celestialHide": "Amaga",
+    "skyTitle": "Colors del cel",
+    "skyWeather": "Seguir el temps",
+    "skyClear": "Cel clar",
     "resetAuto": "Automàtic"
   }
 }

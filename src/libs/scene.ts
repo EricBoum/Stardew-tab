@@ -1,6 +1,8 @@
 import type { INFORMATION } from './const'
 import type {
   CustomWeatherIntensity,
+  SceneCelestialMode,
+  SceneSkyMode,
   ThemeMode,
   WeatherDisplayMode
 } from './const/type'
@@ -30,12 +32,19 @@ export interface SceneTimePreset {
   labelKey: string;
 }
 
+export interface SceneOptionItem<T extends string> {
+  id: T;
+  labelKey: string;
+}
+
 export interface SceneSettingsSlice {
   themeMode: ThemeMode;
   sceneFixedMinute: number;
   weatherDisplayMode: WeatherDisplayMode;
   customWeatherIconKey: WeatherIconKey;
   customWeatherIntensity: CustomWeatherIntensity;
+  sceneCelestialMode: SceneCelestialMode;
+  sceneSkyMode: SceneSkyMode;
 }
 
 export interface SceneDraft {
@@ -44,11 +53,15 @@ export interface SceneDraft {
   weatherDisplayMode: WeatherDisplayMode;
   customWeatherIconKey: WeatherIconKey;
   customWeatherIntensity: CustomWeatherIntensity;
+  sceneCelestialMode: SceneCelestialMode;
+  sceneSkyMode: SceneSkyMode;
 }
 
 export interface SceneDraftChangeSummary {
   time: boolean;
   weather: boolean;
+  celestial: boolean;
+  sky: boolean;
   hasChanges: boolean;
 }
 
@@ -59,8 +72,21 @@ export const SCENE_TIME_PRESETS: SceneTimePreset[] = [
   { id: 'night', minute: 1260, labelKey: 'scene.presetNight' }
 ]
 
+export const SCENE_CELESTIAL_OPTIONS: SceneOptionItem<SceneCelestialMode>[] = [
+  { id: 'auto', labelKey: 'scene.celestialAuto' },
+  { id: 'show', labelKey: 'scene.celestialShow' },
+  { id: 'hide', labelKey: 'scene.celestialHide' }
+]
+
+export const SCENE_SKY_OPTIONS: SceneOptionItem<SceneSkyMode>[] = [
+  { id: 'weather', labelKey: 'scene.skyWeather' },
+  { id: 'clear', labelKey: 'scene.skyClear' }
+]
+
 const VALID_THEME_MODES: ThemeMode[] = ['auto', 'day', 'night', 'fixed']
 const VALID_WEATHER_DISPLAY_MODES: WeatherDisplayMode[] = ['real', 'custom']
+const VALID_SCENE_CELESTIAL_MODES: SceneCelestialMode[] = ['auto', 'show', 'hide']
+const VALID_SCENE_SKY_MODES: SceneSkyMode[] = ['weather', 'clear']
 
 export const normalizeThemeMode = (mode: unknown): ThemeMode => {
   return VALID_THEME_MODES.find(item => item === mode) ?? 'auto'
@@ -70,7 +96,15 @@ export const normalizeWeatherDisplayMode = (mode: unknown): WeatherDisplayMode =
   return VALID_WEATHER_DISPLAY_MODES.find(item => item === mode) ?? 'real'
 }
 
-// 统一规整场景相关设置，兼容旧版 themeMode 的 auto/day/night 及自选天气强度。
+export const normalizeSceneCelestialMode = (mode: unknown): SceneCelestialMode => {
+  return VALID_SCENE_CELESTIAL_MODES.find(item => item === mode) ?? 'auto'
+}
+
+export const normalizeSceneSkyMode = (mode: unknown): SceneSkyMode => {
+  return VALID_SCENE_SKY_MODES.find(item => item === mode) ?? 'weather'
+}
+
+// 统一规整场景相关设置，兼容旧版 themeMode 的 auto/day/night、缺失新增字段及自选天气强度。
 export const normalizeSceneSettings = (
   raw?: Partial<SceneSettingsSlice>
 ): SceneSettingsSlice => {
@@ -86,7 +120,9 @@ export const normalizeSceneSettings = (
     sceneFixedMinute,
     weatherDisplayMode: normalizeWeatherDisplayMode(raw?.weatherDisplayMode),
     customWeatherIconKey: normalizeCustomWeatherIconKey(raw?.customWeatherIconKey),
-    customWeatherIntensity: normalizeCustomWeatherIntensity(raw?.customWeatherIntensity)
+    customWeatherIntensity: normalizeCustomWeatherIntensity(raw?.customWeatherIntensity),
+    sceneCelestialMode: normalizeSceneCelestialMode(raw?.sceneCelestialMode),
+    sceneSkyMode: normalizeSceneSkyMode(raw?.sceneSkyMode)
   }
 }
 
@@ -104,7 +140,9 @@ export const createSceneDraft = (settings: Partial<SceneSettingsSlice>): SceneDr
     fixedMinute: normalized.sceneFixedMinute,
     weatherDisplayMode: normalized.weatherDisplayMode,
     customWeatherIconKey: normalized.customWeatherIconKey,
-    customWeatherIntensity: normalized.customWeatherIntensity
+    customWeatherIntensity: normalized.customWeatherIntensity,
+    sceneCelestialMode: normalized.sceneCelestialMode,
+    sceneSkyMode: normalized.sceneSkyMode
   }
 }
 
@@ -122,15 +160,19 @@ export const resolveEffectiveScene = (
     sceneFixedMinute: normalizeSceneMinute(draft.fixedMinute),
     weatherDisplayMode: normalizeWeatherDisplayMode(draft.weatherDisplayMode),
     customWeatherIconKey: normalizeCustomWeatherIconKey(draft.customWeatherIconKey),
-    customWeatherIntensity: normalizeCustomWeatherIntensity(draft.customWeatherIntensity)
+    customWeatherIntensity: normalizeCustomWeatherIntensity(draft.customWeatherIntensity),
+    sceneCelestialMode: normalizeSceneCelestialMode(draft.sceneCelestialMode),
+    sceneSkyMode: normalizeSceneSkyMode(draft.sceneSkyMode)
   }
 }
 
-// 恢复自动仅把草稿的时间与天气两项切回跟随，不立即写入持久化。
+// 恢复自动把草稿的时间、天气与更多场景选项一并切回默认，不立即写入持久化。
 export const resetSceneDraftToAuto = (draft: SceneDraft): SceneDraft => ({
   ...draft,
   timeMode: 'auto',
-  weatherDisplayMode: 'real'
+  weatherDisplayMode: 'real',
+  sceneCelestialMode: 'auto',
+  sceneSkyMode: 'weather'
 })
 
 // 仅解析场景背景与降水动效使用的今日天气，不改动当地天气预报数据与缓存。
@@ -144,13 +186,13 @@ export const resolveSceneTodayWeather = (
   return localTodayWeather
 }
 
-// 按实际生效的场景配置对比草稿与已保存值：自动态忽略固定分钟，当地态与非雨雪自定义态忽略无效细节，兼容旧版 day/night。
+// 按实际生效的场景配置对比草稿与已保存值：自动态忽略固定分钟，当地态与非雨雪自定义态忽略无效细节，日月显示与天空配色彼此独立。
 export const getSceneDraftChanges = (
   saved: Partial<SceneSettingsSlice>,
   draft: SceneDraft | null
 ): SceneDraftChangeSummary => {
   if (!draft) {
-    return { time: false, weather: false, hasChanges: false }
+    return { time: false, weather: false, celestial: false, sky: false, hasChanges: false }
   }
 
   const savedNormalized = normalizeSceneSettings(saved)
@@ -179,10 +221,15 @@ export const getSceneDraftChanges = (
       savedIntensity !== draftIntensity
   }
 
+  const celestialChanged = savedNormalized.sceneCelestialMode !== draftResolved.sceneCelestialMode
+  const skyChanged = savedNormalized.sceneSkyMode !== draftResolved.sceneSkyMode
+
   return {
     time: timeChanged,
     weather: weatherChanged,
-    hasChanges: timeChanged || weatherChanged
+    celestial: celestialChanged,
+    sky: skyChanged,
+    hasChanges: timeChanged || weatherChanged || celestialChanged || skyChanged
   }
 }
 

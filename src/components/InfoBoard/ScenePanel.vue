@@ -174,6 +174,86 @@
           </div>
         </div>
       </section>
+
+      <div class="border-t-2 border-[#c98b45]/80"></div>
+
+      <!-- 更多场景选项（默认折叠） -->
+      <section class="space-y-1.5">
+        <button
+          type="button"
+          data-scene-more-toggle
+          class="scene-more-toggle pointer"
+          :class="{ 'is-open': moreOptionsOpen }"
+          :aria-expanded="moreOptionsOpen"
+          aria-controls="scene-more-options"
+          @click="toggleMoreOptions"
+        >
+          <span class="scene-more-chevron" aria-hidden="true">&#9656;</span>
+          <span class="min-w-0 flex-1 text-left break-words">{{ t('scene.moreOptions') }}</span>
+        </button>
+
+        <div
+          v-if="moreOptionsOpen"
+          id="scene-more-options"
+          ref="morePanelRef"
+          data-scene-more-panel
+          class="space-y-2 pt-0.5"
+        >
+          <div class="space-y-1">
+            <span
+              id="scene-celestial-label"
+              class="block text-[12px] leading-[16px] font-bold text-[#4e3623] select-none"
+            >
+              {{ t('scene.celestialTitle') }}
+            </span>
+            <div
+              class="flex flex-wrap gap-1"
+              role="group"
+              aria-labelledby="scene-celestial-label"
+            >
+              <button
+                v-for="item in SCENE_CELESTIAL_OPTIONS"
+                :key="item.id"
+                type="button"
+                :data-scene-celestial="item.id"
+                class="scene-option-btn pointer"
+                :class="{ 'is-active': draft.sceneCelestialMode === item.id }"
+                :aria-pressed="draft.sceneCelestialMode === item.id"
+                @click="updateCelestialMode(item.id)"
+              >
+                {{ t(item.labelKey) }}
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <span
+              id="scene-sky-label"
+              class="block text-[12px] leading-[16px] font-bold text-[#4e3623] select-none"
+            >
+              {{ t('scene.skyTitle') }}
+            </span>
+            <div
+              class="grid grid-cols-2 gap-1.5"
+              role="group"
+              aria-labelledby="scene-sky-label"
+            >
+              <button
+                v-for="item in SCENE_SKY_OPTIONS"
+                :key="item.id"
+                type="button"
+                :data-scene-sky="item.id"
+                class="scene-choice-btn pointer"
+                :class="{ 'is-active': draft.sceneSkyMode === item.id }"
+                :aria-pressed="draft.sceneSkyMode === item.id"
+                @click="updateSkyMode(item.id)"
+              >
+                {{ t(item.labelKey) }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
 
     <footer class="flex flex-wrap items-center justify-between gap-1 px-2 py-2 border-t-2 border-[#b97a3a] bg-[#e7b264] shrink-0">
@@ -210,13 +290,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { CustomWeatherIntensity, WeatherDisplayMode } from '@/libs/const/type'
+import type {
+  CustomWeatherIntensity,
+  SceneCelestialMode,
+  SceneSkyMode,
+  WeatherDisplayMode
+} from '@/libs/const/type'
 import type { WeatherIconKey } from '@/libs/const/weatherMap'
 import { MAX_SCENE_MINUTE, MIN_SCENE_MINUTE, normalizeSceneMinute } from '@/libs/daylight'
 import {
   formatSceneMinute,
+  SCENE_CELESTIAL_OPTIONS,
+  SCENE_SKY_OPTIONS,
   SCENE_TIME_PRESETS,
   type SceneDraft,
   type SceneTimeMode
@@ -243,6 +330,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const moreOptionsOpen = shallowRef<boolean>(false)
+const morePanelRef = useTemplateRef<HTMLDivElement>('morePanelRef')
 
 const weatherImages = import.meta.glob('@/assets/image/weather/*.png', {
   eager: true,
@@ -297,9 +386,28 @@ const selectIntensity = (customWeatherIntensity: CustomWeatherIntensity) => {
   emit('updateDraft', { customWeatherIntensity })
 }
 
-// 面板打开期间响应 Esc，直接丢弃草稿回到已保存场景。
+const toggleMoreOptions = async () => {
+  moreOptionsOpen.value = !moreOptionsOpen.value
+  if (moreOptionsOpen.value) {
+    await nextTick()
+    morePanelRef.value?.scrollIntoView({ block: 'nearest' })
+  }
+}
+
+const updateCelestialMode = (sceneCelestialMode: SceneCelestialMode) => {
+  emit('updateDraft', { sceneCelestialMode })
+}
+
+const updateSkyMode = (sceneSkyMode: SceneSkyMode) => {
+  emit('updateDraft', { sceneSkyMode })
+}
+
+// 面板打开期间响应 Esc，直接丢弃草稿回到已保存场景；关闭时恢复更多选项默认折叠。
 watch(() => props.visible, (isVisible, _, onCleanup) => {
-  if (!isVisible) return
+  if (!isVisible) {
+    moreOptionsOpen.value = false
+    return
+  }
   const handleKeydown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return
     event.preventDefault()
@@ -339,7 +447,8 @@ watch(() => props.visible, (isVisible, _, onCleanup) => {
 .scene-choice-btn,
 .scene-preset-btn,
 .scene-weather-card,
-.scene-intensity-btn {
+.scene-intensity-btn,
+.scene-option-btn {
   min-width: 0;
   border: 2px solid #6f3a1c;
   background: #f8d18a;
@@ -358,12 +467,75 @@ watch(() => props.visible, (isVisible, _, onCleanup) => {
     box-shadow: inset 2px 2px 0 #c98b45;
   }
 
+  &:focus-visible {
+    outline: 2px solid #4e3623;
+    outline-offset: 1px;
+  }
+
   &.is-active {
     background: #994F1C;
     border-color: #552E2B;
     color: #ffffff;
     box-shadow: inset 2px 2px 0 rgba(85, 46, 43, 0.45);
   }
+}
+
+.scene-more-toggle {
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 2px solid #6f3a1c;
+  background: #f3c978;
+  color: #4e3623;
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 700;
+  box-shadow: inset -2px -2px 0 #c98b45;
+  transition: background-color 0.12s;
+
+  &:hover {
+    background: #ffe0a3;
+  }
+
+  &:active {
+    transform: translateY(1px);
+    box-shadow: inset 2px 2px 0 #c98b45;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #4e3623;
+    outline-offset: 1px;
+  }
+
+  &.is-open {
+    background: #efc26d;
+    box-shadow: inset 2px 2px 0 rgba(122, 66, 26, 0.28);
+  }
+}
+
+.scene-more-chevron {
+  flex: 0 0 auto;
+  display: inline-block;
+  font-size: 10px;
+  line-height: 1;
+  transition: transform 0.14s ease;
+}
+
+.scene-more-toggle.is-open .scene-more-chevron {
+  transform: rotate(90deg);
+}
+
+.scene-option-btn {
+  flex: 1 0 auto;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 3px 4px;
+  font-size: 11.5px;
+  line-height: 15px;
 }
 
 .scene-choice-btn {

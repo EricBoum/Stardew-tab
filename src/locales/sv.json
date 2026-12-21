@@ -41,7 +41,14 @@
     "deleteConfirm": "Borttagningen kan inte ångras. Vill du fortsätta?",
     "uploadConfirm": "Uppladdningen skriver över lokala genvägar. Bekräfta?",
     "addSuccess": "Tillagt",
-    "categoryFull": "Den aktuella kategorin är full, välj en annan"
+    "categoryFull": "Den aktuella kategorin är full, välj en annan",
+    "importInvalidJson": "Import misslyckades: filen är inte giltig JSON. Dina befintliga genvägar behölls.",
+    "importEmpty": "Import misslyckades: säkerhetskopian innehåller inga giltiga mappar. Dina befintliga genvägar behölls.",
+    "importInvalidData": "Import misslyckades: säkerhetskopian innehåller ogiltig mapp- eller länkdata. Dina befintliga genvägar behölls.",
+    "importReadFailed": "Import misslyckades: kunde inte läsa den valda filen. Dina befintliga genvägar behölls.",
+    "saveFailed": "Det gick inte att spara. Dina ändringar har behållits, försök igen.",
+    "editTargetChanged": "Genvägen har tagits bort eller flyttats i en annan flik och sparades inte.",
+    "categoryTargetChanged": "Mappen har tagits bort i en annan flik och sparades inte."
   },
   "link": {
     "website": "Webbplats",
@@ -278,6 +285,14 @@
     "weatherStormy": "Storm",
     "weatherSnowy": "Snö",
     "intensityTitle": "Intensitet",
+    "moreOptions": "Fler scenalternativ",
+    "celestialTitle": "Sol och måne",
+    "celestialAuto": "Auto",
+    "celestialShow": "Visa",
+    "celestialHide": "Dölj",
+    "skyTitle": "Himmelston",
+    "skyWeather": "Följ väder",
+    "skyClear": "Klar himmel",
     "resetAuto": "Återställ"
   }
 }

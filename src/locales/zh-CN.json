@@ -41,7 +41,14 @@
     "deleteConfirm": "删除操作不可逆，是否继续删除",
     "uploadConfirm": "上传后将覆盖本地快捷链接列表，是否确认操作",
     "addSuccess": "添加成功",
-    "categoryFull": "当前分类下的链接数量已满，请换一个"
+    "categoryFull": "当前分类下的链接数量已满，请换一个",
+    "importInvalidJson": "导入失败：文件不是有效的 JSON 格式，原有收藏未更改。",
+    "importEmpty": "导入失败：备份中未包含有效的分类文件夹，原有收藏未更改。",
+    "importInvalidData": "导入失败：备份包含无效的分类或链接数据，原有收藏未更改。",
+    "importReadFailed": "导入失败：无法读取所选文件，原有收藏未更改。",
+    "saveFailed": "保存失败，当前内容已保留，请稍后重试。",
+    "editTargetChanged": "该收藏已在其他页面被删除或移动，未保存。",
+    "categoryTargetChanged": "该分类已在其他页面被删除，未保存。"
   },
   "link": {
     "website": "网站",
@@ -278,6 +285,14 @@
     "weatherStormy": "暴风雨",
     "weatherSnowy": "雪天",
     "intensityTitle": "天气强度",
+    "moreOptions": "更多场景选项",
+    "celestialTitle": "日月显示",
+    "celestialAuto": "自动",
+    "celestialShow": "显示",
+    "celestialHide": "隐藏",
+    "skyTitle": "天空配色",
+    "skyWeather": "跟随天气",
+    "skyClear": "晴朗天空",
     "resetAuto": "恢复自动"
   }
 }

@@ -238,6 +238,8 @@ export const createRainEffect = (
     pause: canvasLoop.pause,
     /** 恢复动画 */
     start: canvasLoop.start,
+    /** 同步绘制静止帧（用于静息态首帧或窗口尺寸变化补绘） */
+    renderFrame: canvasLoop.renderFrame,
     /** 彻底清理 */
     destroy() {
       canvasLoop.destroy()

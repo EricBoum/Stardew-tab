@@ -29,7 +29,9 @@
           :animation="150"
           group="link"
           ghostClass="ghost"
-          @choose="(e) => draggleStart(e, 'common')"
+          @choose="(e) => handleDragChoose(e, 'common')"
+          @start="(e) => handleDragStart(e, 'common')"
+          @unchoose="handleDragUnchoose"
           @end="draggleEnd"
           @move="(e) => handleMove(e, 'common')"
         >
@@ -51,7 +53,9 @@
           :animation="150"
           group="link"
           ghostClass="ghost"
-          @choose="(e) => draggleStart(e, 'current')"
+          @choose="(e) => handleDragChoose(e, 'current')"
+          @start="(e) => handleDragStart(e, 'current')"
+          @unchoose="handleDragUnchoose"
           @end="draggleEnd"
           @move="(e) => handleMove(e, 'current')"
         >
@@ -70,9 +74,11 @@
       </div>
     </StardewDialog>
     <!--新增 || 编辑弹窗-->
-    <ChangeLink ref="ChangeLinkRef" @on-commit="commitLink" />
+    <ChangeLink ref="ChangeLinkRef" :commit-handler="commitLink" />
     <!--右键菜单-->
     <ContextMenu ref="ContextMenuRef" @on-edit="openEdit" @on-delete="openDelete" />
+    <!--操作失败提示-->
+    <ConfirmBox ref="ErrorNoticeRef" />
   </div>
 </template>
 
@@ -81,28 +87,38 @@ import StardewDialog from '@/components/_components/StardewDialog/index.vue'
 import LinkItem from '@/components/_common/LinkItem/index.vue'
 import StardewTips from '@/components/_components/StardewTips/index.vue'
 import LinkInfo from '@/components/_common/LinkInfo/index.vue'
-import ChangeLink from '@/components/_components/ChangeLink/index.vue'
+import ChangeLink, { type ChangeLinkCommitPayload } from '@/components/_components/ChangeLink/index.vue'
+import ConfirmBox from '@/components/_components/ConfirmBox/index.vue'
 import ContextMenu from '@/components/_components/ContextMenu/index.vue'
 import Tabs from './Tabs.vue'
 import Trashcan from './Trashcan.vue'
 import FileOperate from './FileOperate.vue'
-import { ref, useTemplateRef, watch, computed, nextTick } from 'vue'
+import { ref, shallowRef, useTemplateRef, watch, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import type { LINK_ITEM_TYPE, TAB_ITEM } from '@/libs/const/type.ts'
 import {
+  applyLinkDragOperation,
   deleteCommonLinkData,
   deleteLink,
   getCommonLinkData,
   getLinkData,
-  replaceCommonLinkListData,
-  setCommonLinkData,
-  setLinkData,
-  updateCurrentTabLinkList
+  saveCommonLink,
+  saveFolderLink,
+  type LinkSaveResult
 } from '@/libs/index.ts'
-import { MAX_COMMON_NUM, MAX_CURRENT_NUM } from '@/libs/const'
+import {
+  buildDragAnchors,
+  isValidLinkId,
+  resolveContextMenuLinkTarget,
+  type ContextMenuLinkTarget,
+  type LinkDragListType
+} from '@/libs/linkDragMerge'
+import { COMMON_LINK_LIST_KEY, LINK_LIST_KEY, MAX_COMMON_NUM, MAX_CURRENT_NUM } from '@/libs/const'
+import { useStorage } from '@/libs/storage'
 import { useI18n } from 'vue-i18n'
 
 const { t: $t } = useI18n()
+const { onStorageChange } = useStorage()
 
 const props = defineProps({
   modelValue: {
@@ -114,16 +130,38 @@ const props = defineProps({
 const emit = defineEmits([ 'update:modelValue', 'on-close' ])
 const ChangeLinkRef = useTemplateRef('ChangeLinkRef')
 const ContextMenuRef = useTemplateRef('ContextMenuRef')
+const ErrorNoticeRef = useTemplateRef('ErrorNoticeRef')
 const commonLinkList = ref<LINK_ITEM_TYPE[]>([]) // 常用快捷链接
 const visible = ref<boolean>(props.modelValue)
 const tabChoose = ref<string | number>('')
 const tabList = ref<TAB_ITEM[]>([])
-const allLinkList = ref<any>([])
+const allLinkList = ref<TAB_ITEM[]>([])
 const currentLinkList = ref<LINK_ITEM_TYPE[]>([]) // 当前页面的快捷列表
-const tempLinkType = ref<string>('') // 临时存储的链接类型
-const showTips = ref<boolean>(true) // 是否展示tips
+const tempLinkType = shallowRef<string>('') // 临时存储的链接类型
+const showTips = shallowRef<boolean>(true) // 是否展示tips
 const draggleItem = ref<LINK_ITEM_TYPE | null>() // 拖拽时临时存储的数据，删除用
-const boxZoom = ref<number>(1)
+const isDragging = shallowRef<boolean>(false)
+const isCommittingDrag = shallowRef<boolean>(false)
+const boxZoom = shallowRef<number>(1)
+
+interface DragSession {
+  fromType: LinkDragListType;
+  tabId: string | number;
+  itemId: string | number;
+}
+
+let dragSession: DragSession | null = null
+let activeContextMenuTarget: ContextMenuLinkTarget | null = null
+let pendingSyncCommon = false
+let pendingSyncLinks = false
+let commonLoadToken = 0
+let linksLoadToken = 0
+let stopCommonSync: (() => void) | null = null
+let stopLinksSync: (() => void) | null = null
+
+const parseDragListType = (value: unknown): LinkDragListType | null => {
+  return value === 'common' || value === 'current' ? value : null
+}
 
 // 包含顶部标签栏、右上关闭按钮及右侧导入导出与垃圾桶的完整设计尺寸
 const LINK_BOX_STAGE_WIDTH = 988
@@ -155,37 +193,60 @@ const show = () => {
   initAll()
   visible.value = true
 }
+const closeContextMenu = (onlyType?: LinkDragListType) => {
+  if (onlyType && activeContextMenuTarget?.type !== onlyType) {
+    return
+  }
+  activeContextMenuTarget = null
+  ContextMenuRef.value?.hide()
+}
+
 const hide = () => {
+  closeContextMenu()
   tempLinkType.value = ''
   visible.value = false
   emit('on-close')
 }
 
 const setLinkList = () => {
+  if (!allLinkList.value.length) {
+    tabChoose.value = ''
+    currentLinkList.value = []
+    return
+  }
   let findTabData = allLinkList.value.find((item: TAB_ITEM) => item.id === tabChoose.value)
   if (!findTabData) {
     // 找不到当前tab，则取第一个
     tabChoose.value = tabList.value[0].id
     findTabData = allLinkList.value[0]
   }
-  if (findTabData.list?.length) {
-    currentLinkList.value = allLinkList.value.find((item: TAB_ITEM) => item.id === tabChoose.value).list
-  } else {
-    currentLinkList.value = []
-  }
+  currentLinkList.value = Array.isArray(findTabData?.list) ? [ ...findTabData.list ] : []
 }
 
-const initAll = () => {
-  initCommonLinkList()
-  initAllLinkList()
+const initAll = async () => {
+  await Promise.all([
+    initCommonLinkList(),
+    initAllLinkList()
+  ])
 }
 // 更新常用链接列表
 const initCommonLinkList = async () => {
-  commonLinkList.value = await getCommonLinkData()
+  const token = ++commonLoadToken
+  const nextCommonList = await getCommonLinkData()
+  if (token !== commonLoadToken || isDragging.value) {
+    return
+  }
+  commonLinkList.value = nextCommonList
+  closeContextMenu('common')
 }
 // 更新全量链接列表
 const initAllLinkList = async () => {
-  allLinkList.value = await getLinkData()
+  const token = ++linksLoadToken
+  const nextAllLinkList = await getLinkData()
+  if (token !== linksLoadToken || isDragging.value) {
+    return
+  }
+  allLinkList.value = nextAllLinkList
   tabList.value = allLinkList.value.map((item: TAB_ITEM) => {
     return {
       name: item.name,
@@ -196,41 +257,112 @@ const initAllLinkList = async () => {
     tabChoose.value = tabList.value[0].id
   }
   setLinkList()
+  closeContextMenu('current')
 }
-// 添加链接
+// 消费拖拽或提交期间暂存的跨标签页同步请求
+const flushPendingExternalSync = async () => {
+  if (!visible.value || isDragging.value || isCommittingDrag.value) {
+    return
+  }
+  const syncCommon = pendingSyncCommon
+  const syncLinks = pendingSyncLinks
+  pendingSyncCommon = false
+  pendingSyncLinks = false
+  const tasks: Promise<void>[] = []
+  if (syncCommon) {
+    tasks.push(initCommonLinkList())
+  }
+  if (syncLinks) {
+    tasks.push(initAllLinkList())
+  }
+  if (tasks.length) {
+    await Promise.all(tasks)
+  }
+}
+// 添加链接：显式声明新增意图与目标分类，不受历史操作残留状态影响
 const toChangeLink = (item: any) => {
   if (currentIsMax.value) {
     return
   }
-  // 新增文件夹链接时重置类型，避免受之前编辑常用链接的残留状态影响
-  tempLinkType.value = 'current'
-  ChangeLinkRef.value?.show(item)
+  const targetTabId = item?.parentId ?? tabChoose.value
+  ChangeLinkRef.value?.show(
+    { ...item, parentId: targetTabId },
+    {
+      mode: 'create',
+      targetType: 'current',
+      tabId: targetTabId
+    }
+  )
 }
-// 链接表单保存回调
-const commitLink = async (e: any) => {
-  const isNewFolderLink = !e?.id && Boolean(e?.parentId)
-  if (!isNewFolderLink && tempLinkType.value === 'common') {
-    await setCommonLinkData(e)
+// 链接表单保存回调：在锁内按明确意图和稳定身份校验并回传真实持久化结果
+const commitLink = async (payload: ChangeLinkCommitPayload): Promise<LinkSaveResult> => {
+  if (payload.targetType === 'common') {
+    const result = await saveCommonLink(payload.data, {
+      mode: payload.mode,
+      targetId: payload.targetId
+    })
     await initCommonLinkList()
-  } else {
-    await setLinkData(e)
-    await initAllLinkList()
+    if (!result.ok && result.reason === 'target-moved') {
+      await initAllLinkList()
+    }
+    return result
   }
+  const result = await saveFolderLink(payload.data, {
+    mode: payload.mode,
+    tabId: payload.tabId ?? payload.data.parentId ?? tabChoose.value,
+    targetId: payload.targetId
+  })
+  await initAllLinkList()
+  if (!result.ok && result.reason === 'target-moved') {
+    await initCommonLinkList()
+  }
+  return result
 }
-// 拖拽开始
-const draggleStart = (evt: any, type: string) => {
+// 选中准备拖拽（兼容点击链接未实际拖动时的状态清理）
+const handleDragChoose = (evt: any, type: LinkDragListType) => {
   tempLinkType.value = type
-  if (type === 'common') {
-    draggleItem.value = commonLinkList.value[evt.oldIndex]
-  } else {
-    draggleItem.value = currentLinkList.value[evt.oldIndex]
-  }
+  const sourceList = type === 'common' ? commonLinkList.value : currentLinkList.value
+  draggleItem.value = sourceList[evt.oldIndex] ?? null
   showTips.value = false
 }
-// 拖拽结束
+// 真正开始拖拽：锁定外部同步以免打断拖拽，并记录拖拽前意图上下文
+const handleDragStart = (evt: any, type: LinkDragListType) => {
+  closeContextMenu()
+  isDragging.value = true
+  tempLinkType.value = type
+  const sourceList = type === 'common' ? commonLinkList.value : currentLinkList.value
+  const index = typeof evt?.oldDraggableIndex === 'number' ? evt.oldDraggableIndex : evt?.oldIndex
+  const item = (typeof index === 'number' ? sourceList[index] : undefined) ?? draggleItem.value ?? null
+  draggleItem.value = item
+  dragSession = isValidLinkId(item?.id)
+    ? {
+        fromType: type,
+        tabId: tabChoose.value,
+        itemId: item.id
+      }
+    : null
+  showTips.value = false
+}
+// 点击图标但未触发拖动时恢复提示与状态
+const handleDragUnchoose = () => {
+  if (isDragging.value) {
+    return
+  }
+  showTips.value = true
+  draggleItem.value = null
+  dragSession = null
+  void flushPendingExternalSync()
+}
+// 拖拽结束：按实际拖拽意图基于最新持久化数据合并，不覆盖无关列表
 const draggleEnd = async (evt: any) => {
   showTips.value = true
-  if (!draggleItem.value) {
+  const session = dragSession
+  const draggedItemSnapshot = draggleItem.value
+  dragSession = null
+  draggleItem.value = null
+  isDragging.value = false
+
+  if (!draggedItemSnapshot) {
     // 解决vue-draggable-plus拖拽时，删除的元素没有更新问题，待后期优化
     // 垃圾桶删除结束回调
     if (tempLinkType.value === 'common') {
@@ -238,26 +370,88 @@ const draggleEnd = async (evt: any) => {
         const tempData = [ ...commonLinkList.value ]
         commonLinkList.value = []
         await nextTick()
-        commonLinkList.value = [...tempData]
+        commonLinkList.value = [ ...tempData ]
       }
     } else {
       if (currentLinkList.value.length <= 1) {
         const tempData = [ ...currentLinkList.value ]
         currentLinkList.value = []
         await nextTick()
-        currentLinkList.value = [...tempData]
+        currentLinkList.value = [ ...tempData ]
       }
     }
+    await flushPendingExternalSync()
     return
   }
-  // 判断是否是从commonLinkList拖到currentLinkList
-  if (evt.from.id === 'common' && evt.to.id === 'current') {
-    const fIndex = currentLinkList.value.findIndex((item: LINK_ITEM_TYPE) => item.id === evt.data.id)
-    currentLinkList.value[fIndex].parentId = tabChoose.value
+
+  const fromType = parseDragListType(evt?.from?.id) ?? session?.fromType ?? parseDragListType(tempLinkType.value)
+  const toType = parseDragListType(evt?.to?.id)
+  const itemId = session?.itemId ?? draggedItemSnapshot.id ?? evt?.data?.id
+  const tabId = session?.tabId ?? tabChoose.value
+  const oldIndex = typeof evt?.oldDraggableIndex === 'number' ? evt.oldDraggableIndex : evt?.oldIndex
+  const newIndex = typeof evt?.newDraggableIndex === 'number' ? evt.newDraggableIndex : evt?.newIndex
+
+  // 放回原位且未跨栏：无需写入存储，仅同步拖拽期间到达的外部变更
+  if (fromType && toType && fromType === toType && oldIndex === newIndex) {
+    await flushPendingExternalSync()
+    return
   }
-  await replaceCommonLinkListData(commonLinkList.value)
-  await updateCurrentTabLinkList({id: tabChoose.value, linkList: currentLinkList.value})
-  initAll()
+
+  if (!fromType || !toType || !isValidLinkId(itemId) || typeof oldIndex !== 'number' || typeof newIndex !== 'number') {
+    await initAll()
+    await flushPendingExternalSync()
+    return
+  }
+
+  const targetAfterList = toType === 'common' ? commonLinkList.value : currentLinkList.value
+  const anchors = buildDragAnchors(targetAfterList, itemId, newIndex)
+  if (!anchors) {
+    await initAll()
+    await flushPendingExternalSync()
+    return
+  }
+
+  isCommittingDrag.value = true
+  try {
+    const result = await applyLinkDragOperation({
+      fromType,
+      toType,
+      tabId,
+      itemId,
+      oldIndex,
+      newIndex: anchors.placedIndex,
+      prevIds: anchors.prevIds,
+      nextIds: anchors.nextIds
+    })
+
+    if (!isDragging.value) {
+      if (result.applied) {
+        const refreshTasks: Promise<void>[] = []
+        if (result.writeCommon || pendingSyncCommon) {
+          pendingSyncCommon = false
+          refreshTasks.push(initCommonLinkList())
+        }
+        if (result.writeLinks || pendingSyncLinks) {
+          pendingSyncLinks = false
+          refreshTasks.push(initAllLinkList())
+        }
+        if (refreshTasks.length) {
+          await Promise.all(refreshTasks)
+        }
+      } else {
+        // 冲突、目标陈旧/已满/已删除或写入失败时，放弃本次写入并回读最新持久化数据
+        pendingSyncCommon = false
+        pendingSyncLinks = false
+        await initAll()
+        if (result.reason === 'write-failed') {
+          ErrorNoticeRef.value?.show($t('message.saveFailed'))
+        }
+      }
+    }
+  } finally {
+    isCommittingDrag.value = false
+    await flushPendingExternalSync()
+  }
 }
 
 // 拖拽 move 事件处理，阻止超限拖拽
@@ -272,29 +466,57 @@ const handleMove = (evt: any, key: string) => {
   return true
 }
 
-// 右键点击事件
+// 右键点击事件：绑定对象稳定身份与原位置，避免跨页同步后按旧下标误操作其他项
 const handleContextMenu = (e: MouseEvent, index: number, type: 'common' | 'current') => {
   e.preventDefault()
-  ContextMenuRef.value?.show({e, detail: {index, type}})
-}
-// 打开编辑弹窗
-const openEdit = (e: any) => {
-  let item
-  tempLinkType.value = e.type
-  if (e.type === 'common') {
-    item = commonLinkList.value[e.index]
-  } else {
-    item = currentLinkList.value[e.index]
+  const sourceList = type === 'common' ? commonLinkList.value : currentLinkList.value
+  const item = sourceList[index]
+  if (!item || !isValidLinkId(item.id)) {
+    closeContextMenu()
+    return
   }
-  ChangeLinkRef.value?.show(JSON.parse(JSON.stringify(item)))
+  const detail: ContextMenuLinkTarget = {
+    type,
+    id: item.id,
+    index,
+    tabId: type === 'current' ? tabChoose.value : undefined
+  }
+  activeContextMenuTarget = detail
+  ContextMenuRef.value?.show({ e, detail })
+}
+// 打开编辑弹窗：绑定稳定身份与打开时归属（常用栏或原文件夹），禁止按旧下标或跨栏复活
+const openEdit = (detail: ContextMenuLinkTarget | null) => {
+  activeContextMenuTarget = null
+  if (!detail) {
+    return
+  }
+  const sourceList = detail.type === 'common' ? commonLinkList.value : currentLinkList.value
+  const target = resolveContextMenuLinkTarget(sourceList, detail, tabChoose.value)
+  if (!target) {
+    return
+  }
+  ChangeLinkRef.value?.show(JSON.parse(JSON.stringify(target)), {
+    mode: 'edit',
+    targetType: detail.type,
+    tabId: detail.type === 'current' ? detail.tabId : undefined
+  })
 }
 // 删除链接
-const openDelete = async (e: any) => {
-  if (e.type === 'common') {
-    await deleteCommonLinkData(commonLinkList.value[e.index])
+const openDelete = async (detail: ContextMenuLinkTarget | null) => {
+  activeContextMenuTarget = null
+  if (!detail) {
+    return
+  }
+  const sourceList = detail.type === 'common' ? commonLinkList.value : currentLinkList.value
+  const target = resolveContextMenuLinkTarget(sourceList, detail, tabChoose.value)
+  if (!target) {
+    return
+  }
+  if (detail.type === 'common') {
+    await deleteCommonLinkData(target)
     await initCommonLinkList()
   } else {
-    await deleteLink(currentLinkList.value[e.index])
+    await deleteLink(target)
     await initAllLinkList()
   }
 }
@@ -305,15 +527,17 @@ const trashDelete = async () => {
   }
   const temp = JSON.parse(JSON.stringify(draggleItem.value))
   draggleItem.value = null // 删除时，兼容chrome.storage.local异步问题
+  dragSession = null
   if (tempLinkType.value === 'common') {
     await deleteCommonLinkData(temp)
   } else {
     await deleteLink(temp)
   }
-  initAll()
+  await initAll()
 }
 
 watch(() => tabChoose.value, () => {
+  closeContextMenu('current')
   setLinkList()
 })
 watch(() => visible.value, (isVisible: boolean, _, onCleanup) => {
@@ -338,6 +562,33 @@ watch(() => visible.value, (isVisible: boolean, _, onCleanup) => {
 })
 watch(() => props.modelValue, (e: boolean) => {
   visible.value = e
+})
+
+// 订阅其他标签页对常用栏与分类收藏的变更，拖拽过程中延迟合并避免打断手势
+onMounted(() => {
+  stopCommonSync = onStorageChange(COMMON_LINK_LIST_KEY, () => {
+    if (!visible.value) return
+    if (isDragging.value || isCommittingDrag.value) {
+      pendingSyncCommon = true
+      return
+    }
+    void initCommonLinkList()
+  })
+  stopLinksSync = onStorageChange(LINK_LIST_KEY, () => {
+    if (!visible.value) return
+    if (isDragging.value || isCommittingDrag.value) {
+      pendingSyncLinks = true
+      return
+    }
+    void initAllLinkList()
+  })
+})
+
+onUnmounted(() => {
+  stopCommonSync?.()
+  stopLinksSync?.()
+  stopCommonSync = null
+  stopLinksSync = null
 })
 
 defineExpose({

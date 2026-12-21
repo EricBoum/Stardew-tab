@@ -2,6 +2,7 @@ export interface WeatherEffectController<TOptions = unknown> {
   start(): void;
   pause(): void;
   destroy(): void;
+  renderFrame?(): void;
   updateOptions?(options: Partial<TOptions>): void;
 }
 

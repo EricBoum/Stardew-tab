@@ -1,14 +1,17 @@
 <template>
   <div class="valley relative flex justify-center w-screen h-screen overflow-hidden"
-       :class="{ 'is-night': isNightTheme, 'is-paused': !active }">
+       :class="{ 'is-night': isNightTheme, 'is-paused': !motionActive }">
     <Landscape
       :minute="sceneMinute"
-      :moving="active && isAutoTime"
+      :moving="motionActive && isAutoTime"
       :weather="sceneTodayWeather.iconKey"
+      :celestial-mode="effectiveScene.sceneCelestialMode"
+      :sky-mode="effectiveScene.sceneSkyMode"
     />
     <!--天气动效-->
     <Weather
       :active="active"
+      :paused="isIdle"
       :weather-key="sceneTodayWeather.weatherKey"
       :custom-weather-intensity="getCustomWeatherIntensity"
     />
@@ -65,6 +68,12 @@ import {
   type WeatherLocationStatus,
   type WeatherPermissionStatus
 } from '@/libs/weather'
+import {
+  createWeatherRefreshCoordinator,
+  getLocalDayKey,
+  type WeatherRefreshTrigger
+} from '@/libs/weatherRefresh'
+import { createIdleMotionController, type IdleMotionController } from '@/libs/idleMotion'
 import { useI18n } from 'vue-i18n'
 import { useSystemSettings } from '@/hooks/useSystemSettings'
 import {
@@ -95,11 +104,20 @@ const {
 const LinkBoxRef = useTemplateRef('LinkBoxRef')
 const NavigationRef = useTemplateRef('NavigationRef')
 const active = shallowRef(!document.hidden)
+const isIdle = shallowRef(false)
+const motionActive = computed(() => active.value && !isIdle.value)
+let idleMotionController: IdleMotionController | null = null
 const now = shallowRef(new Date())
+const createCleanSceneDirty = (): SceneDraftDirtyFlags => ({
+  time: false,
+  weather: false,
+  celestial: false,
+  sky: false
+})
 // 独立场景草稿状态：预览阶段绝不修改 useSystemSettings 的自动保存对象。
 const scenePanelVisible = shallowRef<boolean>(false)
 const sceneDraft = ref<SceneDraft | null>(null)
-const sceneDirty = ref<SceneDraftDirtyFlags>({ time: false, weather: false })
+const sceneDirty = ref<SceneDraftDirtyFlags>(createCleanSceneDirty())
 const effectiveScene = computed(() => resolveEffectiveScene(systemDetail.value, sceneDraft.value))
 const sceneDraftChanges = computed(() => getSceneDraftChanges(systemDetail.value, sceneDraft.value))
 const canSaveScene = computed(() => sceneDraftChanges.value.hasChanges)
@@ -114,6 +132,7 @@ const linkBoxShow = ref<boolean>(false)
 const weatherLocationStatus = shallowRef<WeatherLocationStatus>('idle')
 const weatherPermissionStatus = shallowRef<WeatherPermissionStatus>('unknown')
 const weatherLocationLoading = shallowRef<boolean>(false)
+const weatherRefresh = createWeatherRefreshCoordinator()
 const information = reactive<INFORMATION>({
   season: '',
   week: '',
@@ -157,15 +176,19 @@ const getCustomWeatherIntensity = computed<CustomWeatherIntensity | undefined>((
 
 // 初始化
 const init = async (): Promise<void> => {
-  if (active.value) startTime()
+  if (active.value) {
+    startTime('init')
+  } else {
+    void refreshWeatherIfNeeded('init', now.value)
+  }
   queryWeatherPermissionStatus()
-  getWeather() // 获取天气
   await initSystemSettings() // 初始化系统设置
 }
 const handleVisibilityChange = (): void => {
   active.value = !document.hidden
+  idleMotionController?.setPageActive(active.value)
   if (active.value) {
-    startTime()
+    startTime('visibility')
     toRefreshList()
   } else {
     stopTime()
@@ -177,12 +200,13 @@ const stopTime = () => {
   timer.value = null
 }
 
-// 看板只显示到分钟，按下一分钟边界唤醒，避免后台恢复后时钟漂移。
-const startTime = () => {
+// 看板只显示到分钟，按下一分钟边界唤醒，避免后台恢复后时钟漂移；同时检测当地自然日变化以自动刷新天气。
+const startTime = (trigger: WeatherRefreshTrigger = 'tick') => {
   stopTime()
   now.value = new Date()
   getTime(now.value)
-  timer.value = window.setTimeout(startTime, 60000 - now.value.getSeconds() * 1000 - now.value.getMilliseconds())
+  void refreshWeatherIfNeeded(trigger, now.value)
+  timer.value = window.setTimeout(() => startTime('tick'), 60000 - now.value.getSeconds() * 1000 - now.value.getMilliseconds())
 }
 const getTime = (now: Date): void => {
   getWeek(now.getDay()) // 获取当前周
@@ -216,21 +240,50 @@ const getWeek = (day: number): void => {
 }
 watch(locale, () => getWeek(new Date().getDay()))
 
-// 获取天气
-const getWeather = async (): Promise<void> => {
-  if (weatherLocationLoading.value) {
+// 按当地自然日按需刷新天气：跨午夜与后台隔日恢复自动刷新，同日不重复请求，并丢弃过期慢响应
+const refreshWeatherIfNeeded = async (
+  trigger: WeatherRefreshTrigger,
+  currentDate: Date = new Date()
+): Promise<void> => {
+  const dayKey = getLocalDayKey(currentDate)
+  if (!weatherRefresh.shouldAutoRefresh(trigger, dayKey)) {
     return
   }
+  await getWeather(dayKey)
+}
+
+// 获取天气（复用原有权限检查与同日缓存，无授权不弹定位）
+const getWeather = async (dayKey: string = getLocalDayKey(new Date())): Promise<void> => {
+  const ticket = weatherRefresh.beginRequest(dayKey, 'auto')
   weatherLocationLoading.value = true
   try {
     const weatherResult = await getWeatherData()
+    const committed = weatherRefresh.commitResult(ticket.token, ticket.dayKey, true, weatherResult.locationStatus)
+    if (!committed.accepted) {
+      return
+    }
+    weatherPermissionStatus.value = 'granted'
     information.weather = weatherResult.data
     weatherLocationStatus.value = weatherResult.locationStatus
   } catch (error) {
-    weatherLocationStatus.value = getWeatherLocationStatus(error)
+    const locationStatus = getWeatherLocationStatus(error)
+    const committed = weatherRefresh.commitResult(ticket.token, ticket.dayKey, false, locationStatus)
+    if (!committed.accepted) {
+      return
+    }
+    weatherLocationStatus.value = locationStatus
+    if (locationStatus === 'permission-denied') {
+      weatherPermissionStatus.value = 'denied'
+    } else if (locationStatus === 'permission-prompt') {
+      weatherPermissionStatus.value = 'prompt'
+    } else {
+      void queryWeatherPermissionStatus()
+    }
     console.log(error)
   } finally {
-    weatherLocationLoading.value = false
+    if (weatherRefresh.isLatestToken(ticket.token)) {
+      weatherLocationLoading.value = false
+    }
   }
 }
 // 查询浏览器定位授权状态
@@ -242,15 +295,29 @@ const handleRequestWeatherLocation = async (): Promise<void> => {
   if (weatherLocationLoading.value) {
     return
   }
+  const ticket = weatherRefresh.beginRequest(getLocalDayKey(new Date()), 'manual')
   weatherLocationLoading.value = true
   weatherLocationStatus.value = 'permission-prompt'
   try {
     const locationResult = await requestBrowserWeatherLocation()
+    const committed = weatherRefresh.commitResult(
+      ticket.token,
+      ticket.dayKey,
+      true,
+      locationResult.weatherResult.locationStatus
+    )
+    if (!committed.accepted) {
+      return
+    }
     weatherPermissionStatus.value = locationResult.permissionStatus
     information.weather = locationResult.weatherResult.data
     weatherLocationStatus.value = locationResult.weatherResult.locationStatus
   } catch (error) {
     const locationStatus = getWeatherLocationStatus(error)
+    const committed = weatherRefresh.commitResult(ticket.token, ticket.dayKey, false, locationStatus)
+    if (!committed.accepted) {
+      return
+    }
     weatherLocationStatus.value = locationStatus
     if (locationStatus === 'permission-denied') {
       weatherPermissionStatus.value = 'denied'
@@ -258,7 +325,9 @@ const handleRequestWeatherLocation = async (): Promise<void> => {
     console.log(error)
   } finally {
     await queryWeatherPermissionStatus()
-    weatherLocationLoading.value = false
+    if (weatherRefresh.isLatestToken(ticket.token)) {
+      weatherLocationLoading.value = false
+    }
   }
 }
 // 切回跟随系统时间时立即同步当前时刻，恢复平滑日月轨迹补间。
@@ -282,13 +351,21 @@ watch(systemDetail, (nextSettings) => {
       weatherDisplayMode: synced.weatherDisplayMode,
       customWeatherIconKey: synced.customWeatherIconKey,
       customWeatherIntensity: synced.customWeatherIntensity
+    }),
+    ...(sceneDirty.value.celestial ? {} : {
+      sceneCelestialMode: synced.sceneCelestialMode
+    }),
+    ...(sceneDirty.value.sky ? {} : {
+      sceneSkyMode: synced.sceneSkyMode
     })
   }
   sceneDraft.value = nextDraft
   const nextChanges = getSceneDraftChanges(nextSettings, nextDraft)
   sceneDirty.value = {
     time: nextChanges.time,
-    weather: nextChanges.weather
+    weather: nextChanges.weather,
+    celestial: nextChanges.celestial,
+    sky: nextChanges.sky
   }
 })
 
@@ -298,7 +375,7 @@ const handleOpenScenePanel = async (): Promise<void> => {
   await refreshSystemSettings()
   if (!scenePanelVisible.value || !sceneDraft.value) {
     sceneDraft.value = createSceneDraft(systemDetail.value)
-    sceneDirty.value = { time: false, weather: false }
+    sceneDirty.value = createCleanSceneDirty()
   }
   scenePanelVisible.value = true
 }
@@ -313,10 +390,12 @@ const handleUpdateSceneDraft = (patch: Partial<SceneDraft>): void => {
   const nextChanges = getSceneDraftChanges(systemDetail.value, nextDraft)
   sceneDirty.value = {
     time: nextChanges.time,
-    weather: nextChanges.weather
+    weather: nextChanges.weather,
+    celestial: nextChanges.celestial,
+    sky: nextChanges.sky
   }
 }
-// 恢复自动仅更新草稿的时间和天气为跟随模式，并按实际变化更新脏状态
+// 恢复自动将草稿的时间、天气与更多场景选项切回默认，并按实际变化更新脏状态
 const handleResetSceneDraft = (): void => {
   if (!sceneDraft.value) return
   const nextDraft = resetSceneDraftToAuto(sceneDraft.value)
@@ -324,14 +403,16 @@ const handleResetSceneDraft = (): void => {
   const nextChanges = getSceneDraftChanges(systemDetail.value, nextDraft)
   sceneDirty.value = {
     time: nextChanges.time,
-    weather: nextChanges.weather
+    weather: nextChanges.weather,
+    celestial: nextChanges.celestial,
+    sky: nextChanges.sky
   }
 }
 // 取消/关闭/Esc 丢弃草稿并回到已保存场景
 const handleCancelScenePanel = (): void => {
   scenePanelVisible.value = false
   sceneDraft.value = null
-  sceneDirty.value = { time: false, weather: false }
+  sceneDirty.value = createCleanSceneDirty()
 }
 // 保存时仅按实际产生有效变更的字段组增量合并持久化，未变不写入，避免覆盖其他标签页设置
 const handleSaveScenePanel = async (): Promise<void> => {
@@ -345,7 +426,7 @@ const handleSaveScenePanel = async (): Promise<void> => {
   }
   scenePanelVisible.value = false
   sceneDraft.value = null
-  sceneDirty.value = { time: false, weather: false }
+  sceneDirty.value = createCleanSceneDirty()
   await patchSystemSettings(patch)
 }
 
@@ -358,14 +439,41 @@ const toRefreshList = () => {
   NavigationRef.value?.query()
 }
 
+const handleIdleUserActivity = (): void => {
+  idleMotionController?.markActivity(false)
+}
+const handleIdlePointerMove = (): void => {
+  idleMotionController?.markActivity(true)
+}
+
 onMounted(() => {
   init()
+  idleMotionController = createIdleMotionController({
+    initialActive: active.value,
+    onIdleChange: (nextIdle) => {
+      isIdle.value = nextIdle
+    }
+  })
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('pointerdown', handleIdleUserActivity, { passive: true })
+  window.addEventListener('keydown', handleIdleUserActivity, { passive: true })
+  window.addEventListener('wheel', handleIdleUserActivity, { passive: true })
+  window.addEventListener('touchstart', handleIdleUserActivity, { passive: true })
+  window.addEventListener('focus', handleIdleUserActivity, { passive: true })
+  window.addEventListener('pointermove', handleIdlePointerMove, { passive: true })
 })
 
 onUnmounted(() => {
   stopTime()
+  idleMotionController?.destroy()
+  idleMotionController = null
   document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('pointerdown', handleIdleUserActivity)
+  window.removeEventListener('keydown', handleIdleUserActivity)
+  window.removeEventListener('wheel', handleIdleUserActivity)
+  window.removeEventListener('touchstart', handleIdleUserActivity)
+  window.removeEventListener('focus', handleIdleUserActivity)
+  window.removeEventListener('pointermove', handleIdlePointerMove)
 })
 </script>
 <style lang="less" scoped>

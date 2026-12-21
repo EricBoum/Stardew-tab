@@ -253,6 +253,7 @@ export const createSnowEffect = (
     },
     pause: canvasLoop.pause,
     start: canvasLoop.start,
+    renderFrame: canvasLoop.renderFrame,
     destroy() {
       canvasLoop.destroy()
       flakes = []

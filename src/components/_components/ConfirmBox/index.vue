@@ -1,10 +1,10 @@
 <template>
   <StardewDialog v-model="visible" @on-close="emit('on-close')">
-    <div class="w-[400px] h-[200px] stardew-border p-5 bg-[#EFBD73] relative flex flex-col items-center">
+    <div class="w-[400px] min-h-[200px] stardew-border p-5 bg-[#EFBD73] relative flex flex-col items-center gap-3">
       <div class="dialog-title">
         {{ $t('dialog.notice') }}
       </div>
-      <div class="text-center stardew-font">
+      <div class="text-center stardew-font leading-relaxed break-words">
         {{ text }}
       </div>
       <button class="stardew-button mt-auto" @click="commit">

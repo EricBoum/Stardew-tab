@@ -78,9 +78,20 @@
         />
       </div>
     </div>
-    <div class="popup-actions flex flex-col items-center justify-center space-x-4">
-      <span :class="[showHint? 'opacity-100': 'opacity-0']" class="h-[20px] my-[3px] text-[#ffffff] text-[12px]">{{ $t('message.categoryFull') }}</span>
-      <button type="button" @click="save" class="stardew-button stardew-button--primary w-1/2">
+    <div class="popup-actions flex flex-col items-center justify-center">
+      <p
+        v-if="hintMessage"
+        class="popup-save-error"
+        role="alert"
+      >
+        {{ hintMessage }}
+      </p>
+      <button
+        type="button"
+        :disabled="isSaving || showMask"
+        @click="save"
+        class="stardew-button stardew-button--primary w-1/2 disabled:opacity-70 disabled:cursor-default"
+      >
         {{ $t('common.save') }}
       </button>
     </div>
@@ -94,7 +105,7 @@ import { useBuiltinIcon } from '@/hooks/useBuiltinIcon'
 import LinkIcon from '@/components/_common/LinkIcon/index.vue'
 import { defineAsyncComponent, computed, onMounted, ref } from 'vue'
 import type { LINK_ITEM_TYPE } from '@/libs/const/type.ts'
-import { getLinkData, setLinkData, getCommonLinkData, setCommonLinkData } from '@/libs/index.ts'
+import { getLinkData, getCommonLinkData, saveCommonLink, saveFolderLink } from '@/libs/index.ts'
 import { MAX_COMMON_NUM, MAX_CURRENT_NUM } from '@/libs/const/index.ts'
 import { useI18n } from 'vue-i18n'
 import { resolveFavicon } from '@/libs/favicon'
@@ -150,7 +161,8 @@ const formData = ref<LINK_ITEM_TYPE>({
 })
 const typeOptions = ref<{ id: string; name: string; list: any }[]>([])
 const showMask = ref<boolean>(false) // 是否展示提交成功弹窗
-const showHint = ref<boolean>(false) // 是否展示提示信息
+const hintMessage = ref<string>('') // 失败或容量满提示文案
+const isSaving = ref<boolean>(false)
 const isFetchingIcon = ref<boolean>(false)
 const currentIconSource = computed<IconSource>(() => formData.value.iconSource === 'text' ? 'text' : (formData.value.iconSource === 'builtin' ? 'builtin' : 'favicon'))
 const selectedBuiltinIcon = useBuiltinIcon(() => formData.value.builtinIconKey)
@@ -163,10 +175,14 @@ const getUrlPlaceholder = computed(() => {
   }
 })
 
-const init = async () => {
+const refreshTypeOptions = async () => {
   const res = await getLinkData()
   const commonRes = await getCommonLinkData()
   typeOptions.value = [ {id: 'common', name: $t('link.common'), list: commonRes || []}, ...res as TYPE_OPTIONS[] ]
+}
+
+const init = async () => {
+  await refreshTypeOptions()
   let title = ''
   let url = ''
   try {
@@ -204,32 +220,52 @@ const isValidUrl = (url: string): boolean => {
   }
 }
 
-// 保存网站
+// 保存网站：防重复提交，仅持久化成功后展示成功提示并关闭，失败保留表单并明确提示
 const save = async (): Promise<undefined> => {
-  if (checkForm()) {
-    showHint.value = true
+  if (isSaving.value || showMask.value) {
     return
-  } else {
-    showHint.value = false
   }
-  let temp = {
+  if (checkForm()) {
+    hintMessage.value = $t('message.categoryFull')
+    return
+  }
+  isSaving.value = true
+  hintMessage.value = ''
+  const temp: LINK_ITEM_TYPE = {
     ...formData.value,
+    id: '',
     type: currentIconSource.value === 'text' ? 'text' : 'img',
     iconSource: currentIconSource.value
   }
-  if (!formData.value.id) {
-    temp.id = Date.now()
+  try {
+    const result = formData.value.parentId === 'common'
+      ? await saveCommonLink(temp, { mode: 'create' })
+      : await saveFolderLink(temp, { mode: 'create', tabId: formData.value.parentId ?? '' })
+
+    if (result.ok) {
+      showMask.value = true
+      setTimeout(() => {
+        showMask.value = false
+        window.close()
+      }, 1500)
+      return
+    }
+
+    if (result.reason === 'target-full') {
+      hintMessage.value = $t('message.categoryFull')
+      await refreshTypeOptions()
+    } else if (result.reason === 'parent-missing') {
+      hintMessage.value = $t('message.categoryTargetChanged')
+      await refreshTypeOptions()
+    } else {
+      hintMessage.value = $t('message.saveFailed')
+    }
+  } catch (error) {
+    console.warn('Failed to save shortcut in popup', error)
+    hintMessage.value = $t('message.saveFailed')
+  } finally {
+    isSaving.value = false
   }
-  if (formData.value.parentId === 'common') {
-    await setCommonLinkData(temp)
-  } else {
-    await setLinkData(temp)
-  }
-  showMask.value = true
-  setTimeout(() => {
-    showMask.value = false
-    window.close()
-  }, 1500)
 }
 
 // 校验
@@ -334,7 +370,7 @@ onMounted(() => {
   }
 }
 .popup-content {
-  padding-bottom: 76px;
+  padding-bottom: 92px;
   padding-right: 4px;
 }
 .popup-actions {
@@ -344,13 +380,30 @@ onMounted(() => {
   bottom: 0;
   z-index: 1;
   width: 400px;
-  padding: 4px 24px 8px;
-  background: linear-gradient(to top, rgba(80, 48, 44, 0.75), rgba(80, 48, 44, 0));
+  gap: 6px;
+  padding: 6px 24px 8px;
+  background: linear-gradient(to top, rgba(80, 48, 44, 0.85), rgba(80, 48, 44, 0));
   box-sizing: border-box;
   .stardew-button {
     padding-left: 12px;
     padding-right: 12px;
   }
+}
+.popup-save-error {
+  width: 100%;
+  margin: 0;
+  padding: 5px 10px;
+  border: 2px solid #8f3d27;
+  border-radius: 2px;
+  background-color: #f8d18a;
+  color: #7b312a;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  box-shadow: inset 1px 1px 0 #ffefc4;
 }
 .popup-form-row {
   margin-bottom: 8px;

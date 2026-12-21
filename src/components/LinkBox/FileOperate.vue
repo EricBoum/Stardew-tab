@@ -19,7 +19,9 @@
     </div>
 
     <!--二次确认-->
-    <ConfirmBox ref="ConfirmBoxRef" @on-commit="commitUpload" />
+    <ConfirmBox ref="ConfirmBoxRef" @on-commit="commitUpload" @on-close="clearPendingUpload" />
+    <!--导入异常提示-->
+    <ConfirmBox ref="ErrorNoticeRef" />
   </div>
 </template>
 
@@ -28,7 +30,7 @@ import ConfirmBox from '@/components/_components/ConfirmBox/index.vue'
 import { ref, useTemplateRef } from 'vue'
 import { getLinkData, replaceLinkListData } from '@/libs'
 import { createIconId, getIconBlob, saveIconBlob } from '@/libs/db/iconRepository'
-import { deserializeImportedLinkList, serializeLinkListForExport } from '@/libs/linkTransfer'
+import { deserializeImportedLinkList, LinkImportError, serializeLinkListForExport } from '@/libs/linkTransfer'
 import SimpleInfo from '@/components/_common/SimpleInfo/index.vue'
 import StardewTips from '@/components/_components/StardewTips/index.vue'
 import { useI18n } from 'vue-i18n'
@@ -37,31 +39,88 @@ const { t: $t } = useI18n()
 
 const emit = defineEmits([ 'on-upload-success' ])
 const ConfirmBoxRef = useTemplateRef('ConfirmBoxRef')
-const tempUploadFile = ref<File | null>()
+const ErrorNoticeRef = useTemplateRef('ErrorNoticeRef')
+const tempUploadFile = ref<File | null>(null)
+const isImporting = ref<boolean>(false)
 
-const handleUpload = (e: any) => {
-  tempUploadFile.value = e.target.files[0]
+const clearPendingUpload = () => {
+  tempUploadFile.value = null
+}
+
+const resolveImportErrorMessage = (error: unknown): string => {
+  if (error instanceof LinkImportError) {
+    if (error.code === 'INVALID_JSON') {
+      return $t('message.importInvalidJson')
+    }
+    if (error.code === 'EMPTY_OR_NOT_ARRAY') {
+      return $t('message.importEmpty')
+    }
+    return $t('message.importInvalidData')
+  }
+  return $t('message.importReadFailed')
+}
+
+const showImportError = (message: string) => {
+  ErrorNoticeRef.value?.show(message)
+}
+
+const handleUpload = (e: Event) => {
+  const input = e.target as HTMLInputElement | null
+  const file = input?.files?.[0] ?? null
   // 解除浏览器不能上传同一文件操作
-  e.target.value = ''
+  if (input) {
+    input.value = ''
+  }
+  if (!file) {
+    return
+  }
+  tempUploadFile.value = file
   // 打开二次确认弹窗
   ConfirmBoxRef.value?.show($t('message.uploadConfirm'))
 }
 const commitUpload = () => {
+  if (isImporting.value) {
+    return
+  }
+  const file = tempUploadFile.value
+  tempUploadFile.value = null
+  if (!file) {
+    return
+  }
+  isImporting.value = true
   const reader = new FileReader()
-  reader.readAsText(tempUploadFile.value as File)
+  reader.onerror = () => {
+    isImporting.value = false
+    showImportError($t('message.importReadFailed'))
+  }
   reader.onload = async () => {
     try {
-      const data = reader.result as string
-      const jsonData = await deserializeImportedLinkList(data, {
+      if (typeof reader.result !== 'string') {
+        showImportError($t('message.importReadFailed'))
+        return
+      }
+      const jsonData = await deserializeImportedLinkList(reader.result, {
         saveIconBlob,
         createIconId
       })
-      await replaceLinkListData(jsonData)
+      if (!Array.isArray(jsonData) || jsonData.length === 0) {
+        showImportError($t('message.importEmpty'))
+        return
+      }
+      const saved = await replaceLinkListData(jsonData)
+      if (!saved) {
+        showImportError($t('message.saveFailed'))
+        return
+      }
       emit('on-upload-success')
     } catch (error) {
       console.error(error)
+      showImportError(resolveImportErrorMessage(error))
+    } finally {
+      isImporting.value = false
     }
   }
+  reader.readAsText(file)
 }
 // 下载链接（包含自定义上传图标标识与内嵌数据，方便跨设备导入还原）
 const downLoad = async () => {

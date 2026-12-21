@@ -15,7 +15,7 @@ const loadModule = (file, globals = {}) => {
 }
 
 describe('landscape theme', () => {
-  const { getDaylight, getSceneMinute, getOrbit, getLandscape, getCloudMasks } = loadModule('daylight.ts')
+  const { getDaylight, getSceneMinute, getOrbit, getLandscape, getCloudMasks, resolveShowCelestial } = loadModule('daylight.ts')
 
   it('keeps explicit themes fixed and follows local time in auto mode', () => {
     const phases = [
@@ -330,6 +330,77 @@ describe('landscape theme', () => {
       }
     }
   })
+
+  it('decouples celestial visibility and sky palette while preserving weather defaults and masks', () => {
+    const plain = value => JSON.parse(JSON.stringify(value))
+    // 1. 默认自动+跟随天气与旧版完全一致
+    for (const weather of ['Sunny', 'Cloudy', 'Overcast', 'Rainy', 'Stormy', 'Snowy', 'Foggy', 'Hazy', 'Dusty', 'Sleet']) {
+      for (const minute of [0, 390, 555, 720, 1050, 1260]) {
+        assert.deepEqual(
+          getLandscape(minute, weather),
+          getLandscape(minute, weather, { celestialMode: 'auto', skyMode: 'weather' })
+        )
+        assert.deepEqual(
+          getCloudMasks(minute, weather),
+          getCloudMasks(minute, weather, 'auto')
+        )
+      }
+    }
+
+    // 2. 四组核心组合：12:00 太阳雨、17:30 落日细雨、21:00 月光雪夜、09:15 晴空飞雪
+    const sunshower = getLandscape(720, 'Rainy', { celestialMode: 'show', skyMode: 'clear' })
+    assert.equal(sunshower.showCelestial, true)
+    assert.equal(sunshower.stars, 0)
+    assert.deepEqual(sunshower.style, getLandscape(720, 'Sunny').style)
+    assert.deepEqual(getCloudMasks(720, 'Rainy', 'show'), getCloudMasks(720, 'Sunny'))
+
+    const duskRain = getLandscape(1050, 'Rainy', { celestialMode: 'show', skyMode: 'weather' })
+    assert.equal(duskRain.showCelestial, true)
+    assert.equal(duskRain.stars, 0)
+    assert.deepEqual(duskRain.style, getLandscape(1050, 'Rainy').style)
+    assert.deepEqual(getCloudMasks(1050, 'Rainy', 'show'), getCloudMasks(1050, 'Sunny'))
+
+    const moonSnow = getLandscape(1260, 'Snowy', { celestialMode: 'show', skyMode: 'clear' })
+    assert.equal(moonSnow.showCelestial, true)
+    assert.equal(moonSnow.stars, getLandscape(1260, 'Sunny').stars)
+    assert.ok(moonSnow.stars > 0.9)
+    assert.deepEqual(moonSnow.style, getLandscape(1260, 'Sunny').style)
+    assert.deepEqual(getCloudMasks(1260, 'Snowy', 'show'), getCloudMasks(1260, 'Sunny'))
+
+    const clearSnow = getLandscape(555, 'Snowy', { celestialMode: 'show', skyMode: 'clear' })
+    assert.equal(clearSnow.showCelestial, true)
+    assert.equal(clearSnow.stars, 0)
+    assert.deepEqual(clearSnow.style, getLandscape(555, 'Sunny').style)
+    assert.deepEqual(getCloudMasks(555, 'Snowy', 'show'), getCloudMasks(555, 'Sunny'))
+
+    // 3. 日月自动模式独立于天空配色选择：雨雪+晴朗天空+自动日月时，天空晴朗且夜间有星，但日月及透光遮罩仍按原天气隐藏
+    for (const weather of ['Rainy', 'Snowy', 'Stormy', 'Overcast']) {
+      assert.equal(resolveShowCelestial(weather, 'auto'), false)
+      const nightClearAuto = getLandscape(1260, weather, { celestialMode: 'auto', skyMode: 'clear' })
+      assert.equal(nightClearAuto.showCelestial, false)
+      assert.ok(nightClearAuto.stars > 0.9)
+      assert.deepEqual(nightClearAuto.style, getLandscape(1260, 'Sunny').style)
+      assert.deepEqual(plain(getCloudMasks(1050, weather, 'auto')), { bankGradients: [], cloudGradients: [] })
+    }
+
+    // 4. 隐藏日月时清除天体与局部遮罩，但晴夜仍保留星空与萤火虫（stars > 0）
+    const hiddenSunnyNight = getLandscape(1260, 'Sunny', { celestialMode: 'hide', skyMode: 'weather' })
+    assert.equal(hiddenSunnyNight.showCelestial, false)
+    assert.ok(hiddenSunnyNight.stars > 0.9)
+    assert.deepEqual(plain(getCloudMasks(1050, 'Sunny', 'hide')), { bankGradients: [], cloudGradients: [] })
+    assert.deepEqual(plain(getCloudMasks(720, 'Sunny', 'hide')), { bankGradients: [], cloudGradients: [] })
+
+    const hiddenClearSnowNight = getLandscape(1260, 'Snowy', { celestialMode: 'hide', skyMode: 'clear' })
+    assert.equal(hiddenClearSnowNight.showCelestial, false)
+    assert.ok(hiddenClearSnowNight.stars > 0.9)
+    assert.deepEqual(plain(getCloudMasks(1260, 'Snowy', 'hide')), { bankGradients: [], cloudGradients: [] })
+
+    // 5. 晨昏双天体在雨雪+显示日月下保持双云海遮罩
+    for (const minute of [360, 1075, 1080]) {
+      assert.equal(getCloudMasks(minute, 'Rainy', 'show').bankGradients.length, 2)
+      assert.deepEqual(getCloudMasks(minute, 'Rainy', 'show'), getCloudMasks(minute, 'Sunny'))
+    }
+  })
 })
 
 const simulateCanvas = () => {
@@ -630,6 +701,33 @@ describe('weather rendering budget', () => {
     loop.start()
     assert.equal(callbacks.size, 0)
   })
+
+  it('redraws a static frame on resize while paused and supports explicit initial static frame without starting rAF', () => {
+    const { loop, window, tick, frames, callbacks, listeners } = simulateCanvas()
+    // 先正常渲染一帧并暂停（模拟前台静息态）
+    tick(34)
+    assert.equal(frames.length, 1)
+    loop.pause()
+    assert.equal(callbacks.size, 0)
+
+    // 静息态下窗口尺寸变化必须同步补绘一帧（delta=0），且不重新启动 rAF
+    window.innerWidth = 1060
+    window.innerHeight = 710
+    listeners.get('resize')()
+    assert.equal(frames.length, 2)
+    assert.equal(frames[1].delta, 0)
+    assert.equal(frames[1].size.width, 1060)
+    assert.equal(frames[1].size.height, 710)
+    assert.equal(callbacks.size, 0)
+
+    // 显式 renderFrame 可用于静息态新画布补绘首帧，同样不启动 rAF
+    loop.renderFrame()
+    assert.equal(frames.length, 3)
+    assert.equal(frames[2].delta, 0)
+    assert.equal(callbacks.size, 0)
+
+    loop.destroy()
+  })
 })
 
 describe('scene settings and preview', () => {
@@ -683,12 +781,16 @@ describe('scene settings and preview', () => {
     const legacyDay = scene.normalizeSceneSettings({ themeMode: 'day' })
     assert.equal(legacyDay.themeMode, 'day')
     assert.equal(legacyDay.sceneFixedMinute, 720)
+    assert.equal(legacyDay.sceneCelestialMode, 'auto')
+    assert.equal(legacyDay.sceneSkyMode, 'weather')
     assert.deepEqual(plain(scene.createSceneDraft(legacyDay)), {
       timeMode: 'fixed',
       fixedMinute: 720,
       weatherDisplayMode: 'real',
       customWeatherIconKey: 'Rainy',
-      customWeatherIntensity: 'medium'
+      customWeatherIntensity: 'medium',
+      sceneCelestialMode: 'auto',
+      sceneSkyMode: 'weather'
     })
 
     const legacyNight = scene.normalizeSceneSettings({
@@ -704,7 +806,9 @@ describe('scene settings and preview', () => {
       fixedMinute: 1260,
       weatherDisplayMode: 'custom',
       customWeatherIconKey: 'Snowy',
-      customWeatherIntensity: 'heavy'
+      customWeatherIntensity: 'heavy',
+      sceneCelestialMode: 'auto',
+      sceneSkyMode: 'weather'
     })
 
     const corrupted = scene.normalizeSceneSettings({
@@ -712,14 +816,18 @@ describe('scene settings and preview', () => {
       sceneFixedMinute: NaN,
       weatherDisplayMode: 'broken',
       customWeatherIconKey: 'Unknown',
-      customWeatherIntensity: 'max'
+      customWeatherIntensity: 'max',
+      sceneCelestialMode: 'always',
+      sceneSkyMode: 'neon'
     })
     assert.deepEqual(plain(corrupted), {
       themeMode: 'auto',
       sceneFixedMinute: 720,
       weatherDisplayMode: 'real',
       customWeatherIconKey: 'Rainy',
-      customWeatherIntensity: 'medium'
+      customWeatherIntensity: 'medium',
+      sceneCelestialMode: 'auto',
+      sceneSkyMode: 'weather'
     })
   })
 
@@ -780,7 +888,9 @@ describe('scene settings and preview', () => {
       sceneFixedMinute: 720,
       weatherDisplayMode: 'real',
       customWeatherIconKey: 'Rainy',
-      customWeatherIntensity: 'medium'
+      customWeatherIntensity: 'medium',
+      sceneCelestialMode: 'auto',
+      sceneSkyMode: 'weather'
     }
 
     // 1. 独立组合：固定黄昏 + 跟随当地天气
@@ -805,20 +915,26 @@ describe('scene settings and preview', () => {
     assert.equal(previewAutoSnow.customWeatherIconKey, 'Snowy')
     assert.equal(previewAutoSnow.customWeatherIntensity, 'extreme')
 
-    // 3. 恢复自动仅把草稿两项切回跟随，不改已保存对象
+    // 3. 恢复自动把草稿的时间、天气、日月显示与天空配色一并切回默认，不改已保存对象
     const customSaved = {
       ...saved,
       themeMode: 'fixed',
       sceneFixedMinute: 390,
       weatherDisplayMode: 'custom',
       customWeatherIconKey: 'Rainy',
-      customWeatherIntensity: 'light'
+      customWeatherIntensity: 'light',
+      sceneCelestialMode: 'show',
+      sceneSkyMode: 'clear'
     }
     const resetDraft = scene.resetSceneDraftToAuto(scene.createSceneDraft(customSaved))
     assert.equal(resetDraft.timeMode, 'auto')
     assert.equal(resetDraft.weatherDisplayMode, 'real')
+    assert.equal(resetDraft.sceneCelestialMode, 'auto')
+    assert.equal(resetDraft.sceneSkyMode, 'weather')
     assert.equal(customSaved.themeMode, 'fixed')
     assert.equal(customSaved.weatherDisplayMode, 'custom')
+    assert.equal(customSaved.sceneCelestialMode, 'show')
+    assert.equal(customSaved.sceneSkyMode, 'clear')
 
     // 4. 取消（draft = null）回到已保存场景
     assert.deepEqual(plain(scene.resolveEffectiveScene(customSaved, null)), plain(scene.normalizeSceneSettings(customSaved)))
@@ -829,7 +945,9 @@ describe('scene settings and preview', () => {
       fixedMinute: 1260,
       weatherDisplayMode: 'custom',
       customWeatherIconKey: 'Stormy',
-      customWeatherIntensity: 'light'
+      customWeatherIntensity: 'light',
+      sceneCelestialMode: 'show',
+      sceneSkyMode: 'clear'
     })
     assert.deepEqual(plain(nextSaved), {
       language: 'en',
@@ -840,7 +958,9 @@ describe('scene settings and preview', () => {
       sceneFixedMinute: 1260,
       weatherDisplayMode: 'custom',
       customWeatherIconKey: 'Stormy',
-      customWeatherIntensity: 'light'
+      customWeatherIntensity: 'light',
+      sceneCelestialMode: 'show',
+      sceneSkyMode: 'clear'
     })
   })
 
@@ -874,6 +994,8 @@ describe('scene settings and preview', () => {
     assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, initialDraft)), {
       time: false,
       weather: false,
+      celestial: false,
+      sky: false,
       hasChanges: false
     })
 
@@ -882,12 +1004,16 @@ describe('scene settings and preview', () => {
     assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, fixedDusk)), {
       time: true,
       weather: false,
+      celestial: false,
+      sky: false,
       hasChanges: true
     })
     const backToAuto = { ...fixedDusk, timeMode: 'auto' }
     assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, backToAuto)), {
       time: false,
       weather: false,
+      celestial: false,
+      sky: false,
       hasChanges: false
     })
 
@@ -901,12 +1027,16 @@ describe('scene settings and preview', () => {
     assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, customBlizzard)), {
       time: false,
       weather: true,
+      celestial: false,
+      sky: false,
       hasChanges: true
     })
     const backToReal = { ...customBlizzard, weatherDisplayMode: 'real' }
     assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, backToReal)), {
       time: false,
       weather: false,
+      celestial: false,
+      sky: false,
       hasChanges: false
     })
 
@@ -941,7 +1071,39 @@ describe('scene settings and preview', () => {
     const savedFixedOnly = scene.normalizeSceneSettings({ themeMode: 'fixed', sceneFixedMinute: 1050 })
     assert.deepEqual(
       plain(scene.getSceneDraftChanges(savedFixedOnly, scene.resetSceneDraftToAuto(scene.createSceneDraft(savedFixedOnly)))),
-      { time: true, weather: false, hasChanges: true }
+      { time: true, weather: false, celestial: false, sky: false, hasChanges: true }
+    )
+
+    // 5b. 日月显示与天空配色彼此独立：单项改动、调回原值与恢复自动均精确反馈变更状态
+    const celestialOnly = { ...initialDraft, sceneCelestialMode: 'show' }
+    assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, celestialOnly)), {
+      time: false,
+      weather: false,
+      celestial: true,
+      sky: false,
+      hasChanges: true
+    })
+    assert.equal(scene.getSceneDraftChanges(baseAutoReal, { ...celestialOnly, sceneCelestialMode: 'auto' }).hasChanges, false)
+
+    const skyOnly = { ...initialDraft, sceneSkyMode: 'clear' }
+    assert.deepEqual(plain(scene.getSceneDraftChanges(baseAutoReal, skyOnly)), {
+      time: false,
+      weather: false,
+      celestial: false,
+      sky: true,
+      hasChanges: true
+    })
+    assert.equal(scene.getSceneDraftChanges(baseAutoReal, { ...skyOnly, sceneSkyMode: 'weather' }).hasChanges, false)
+
+    const savedCelestialOnly = scene.normalizeSceneSettings({ sceneCelestialMode: 'hide' })
+    assert.deepEqual(
+      plain(scene.getSceneDraftChanges(savedCelestialOnly, scene.resetSceneDraftToAuto(scene.createSceneDraft(savedCelestialOnly)))),
+      { time: false, weather: false, celestial: true, sky: false, hasChanges: true }
+    )
+    const savedSkyOnly = scene.normalizeSceneSettings({ sceneSkyMode: 'clear' })
+    assert.deepEqual(
+      plain(scene.getSceneDraftChanges(savedSkyOnly, scene.resetSceneDraftToAuto(scene.createSceneDraft(savedSkyOnly)))),
+      { time: false, weather: false, celestial: false, sky: true, hasChanges: true }
     )
 
     // 6. 旧版 day/night 打开初始无改动，修改后生效，调回 720/1260 重新无改动

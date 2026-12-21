@@ -41,7 +41,14 @@
     "deleteConfirm": "La suppression est irréversible, continuer ?",
     "uploadConfirm": "Le téléversement écrasera les raccourcis locaux, confirmer ?",
     "addSuccess": "Ajouté avec Succès",
-    "categoryFull": "La catégorie actuelle est pleine, veuillez en choisir une autre"
+    "categoryFull": "La catégorie actuelle est pleine, veuillez en choisir une autre",
+    "importInvalidJson": "Échec de l'importation : le fichier n'est pas un JSON valide. Vos raccourcis actuels ont été conservés.",
+    "importEmpty": "Échec de l'importation : la sauvegarde ne contient aucun dossier valide. Vos raccourcis actuels ont été conservés.",
+    "importInvalidData": "Échec de l'importation : la sauvegarde contient des données de dossier ou de lien invalides. Vos raccourcis actuels ont été conservés.",
+    "importReadFailed": "Échec de l'importation : impossible de lire le fichier sélectionné. Vos raccourcis actuels ont été conservés.",
+    "saveFailed": "Échec de l’enregistrement. Vos modifications ont été conservées, veuillez réessayer.",
+    "editTargetChanged": "Ce raccourci a été supprimé ou déplacé dans un autre onglet et n’a pas été enregistré.",
+    "categoryTargetChanged": "Ce dossier a été supprimé dans un autre onglet et n’a pas été enregistré."
   },
   "link": {
     "website": "Site Web",
@@ -278,6 +285,14 @@
     "weatherStormy": "Orage",
     "weatherSnowy": "Neige",
     "intensityTitle": "Intensité",
+    "moreOptions": "Plus d'options de scène",
+    "celestialTitle": "Soleil et lune",
+    "celestialAuto": "Auto",
+    "celestialShow": "Afficher",
+    "celestialHide": "Masquer",
+    "skyTitle": "Couleurs du ciel",
+    "skyWeather": "Selon météo",
+    "skyClear": "Ciel clair",
     "resetAuto": "Auto"
   }
 }

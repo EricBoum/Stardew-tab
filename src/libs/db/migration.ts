@@ -40,10 +40,14 @@ const runStorageMigration = async (): Promise<boolean> => {
     await setDbValue(COMMON_LINK_LIST_KEY, legacyCommonLinkList)
   }
 
-  await setStorage<StorageSchemaMeta>(STORAGE_SCHEMA_VERSION_KEY, {
-    schemaVersion: CURRENT_STORAGE_SCHEMA_VERSION,
-    migratedAt: Date.now()
-  })
+  try {
+    await setStorage<StorageSchemaMeta>(STORAGE_SCHEMA_VERSION_KEY, {
+      schemaVersion: CURRENT_STORAGE_SCHEMA_VERSION,
+      migratedAt: Date.now()
+    })
+  } catch (error) {
+    console.warn('Failed to persist storage schema metadata', error)
+  }
 
   return true
 }

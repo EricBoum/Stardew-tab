@@ -35,8 +35,24 @@ export const createCanvasLoop = (
   let rafId = 0
   let running = false
   let destroyed = false
+  let hasRenderedFrame = false
   let lastFrameTime = 0
   let nextFrameTime = 0
+
+  const renderStaticFrame = () => {
+    if (destroyed) {
+      return
+    }
+    hasRenderedFrame = true
+    if (config.clearBeforeDraw) {
+      context.clearRect(0, 0, size.width, size.height)
+    }
+    options.onFrame(context, size, {
+      delta: 0,
+      elapsed: 0,
+      timestamp: performance.now()
+    })
+  }
 
   const resize = () => {
     const width = window.innerWidth
@@ -52,6 +68,10 @@ export const createCanvasLoop = (
 
     context.setTransform(dpr, 0, 0, dpr, 0, 0)
     options.onResize?.(context, size)
+    // 静息暂停态缩放窗口会清空画布像素，立即同步补绘当前静止帧以保持雨雪画面可见
+    if (!running && !destroyed && hasRenderedFrame) {
+      renderStaticFrame()
+    }
   }
 
   const loop = (now: number) => {
@@ -70,6 +90,7 @@ export const createCanvasLoop = (
       timestamp: now
     }
     lastFrameTime = now
+    hasRenderedFrame = true
 
     if (config.clearBeforeDraw) {
       context.clearRect(0, 0, size.width, size.height)
@@ -94,6 +115,9 @@ export const createCanvasLoop = (
       running = false
       cancelAnimationFrame(rafId)
       rafId = 0
+    },
+    renderFrame() {
+      renderStaticFrame()
     },
     destroy() {
       controller.pause()

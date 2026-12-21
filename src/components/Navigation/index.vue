@@ -1,7 +1,7 @@
 <template>
   <div class="Navigation w-[700px] h-[85px] fixed bottom-[10px] left-1/2 -translate-x-1/2 z-[5]" style="isolation: isolate;">
     <ul class="flex w-full h-full pt-[15px] pl-[15px] relative">
-      <li v-for="(item, index) in commonLinkList" :key="index" class="group relative" @contextmenu="openContextMenu($event, index)">
+      <li v-for="(item, index) in commonLinkList" :key="item.id ?? index" class="group relative" @contextmenu="openContextMenu($event, index)">
         <div class="w-[53px] h-[53px] mr-[3.1px] relative z-[5]">
           <LinkItem :detail="item" />
           <StardewTips placement="top">
@@ -28,21 +28,31 @@
   <!--右键菜单-->
   <ContextMenu ref="ContextMenuRef" @on-edit="openEdit" @on-delete="openDelete" />
   <!--编辑-->
-  <ChangeLink ref="ChangeLinkRef" @on-commit="commitLink" />
+  <ChangeLink ref="ChangeLinkRef" :commit-handler="commitLink" />
   <!--二次确认弹窗-->
   <ConfirmBox ref="ConfirmBoxRef" @on-commit="commitDelete" />
 </template>
 
 <script setup lang="ts">
 import StardewTips from '@/components/_components/StardewTips/index.vue'
-import ChangeLink from '@/components/_components/ChangeLink/index.vue'
+import ChangeLink, { type ChangeLinkCommitPayload } from '@/components/_components/ChangeLink/index.vue'
 import LinkInfo from '@/components/_common/LinkInfo/index.vue'
 import LinkItem from '@/components/_common/LinkItem/index.vue'
 import ContextMenu from '@/components/_components/ContextMenu/index.vue'
-import { ref, onMounted, useTemplateRef } from 'vue'
+import { ref, onMounted, onUnmounted, useTemplateRef } from 'vue'
 import { type LINK_ITEM_TYPE } from '@/libs/const/type.ts'
-import { deleteCommonLinkData, getCommonLinkData, setCommonLinkData } from '@/libs/index.ts'
+import { COMMON_LINK_LIST_KEY } from '@/libs/const'
+import { deleteCommonLinkData, getCommonLinkData, saveCommonLink, type LinkSaveResult } from '@/libs/index.ts'
+import {
+  isValidLinkId,
+  resolveContextMenuLinkTarget,
+  type ContextMenuLinkTarget
+} from '@/libs/linkDragMerge'
+import { useStorage } from '@/libs/storage'
 import ConfirmBox from '@/components/_components/ConfirmBox/index.vue'
+
+const { onStorageChange } = useStorage()
+let stopCommonSync: (() => void) | null = null
 
 const emit = defineEmits([ 'handleOpenLinkBox' ])
 const ChangeLinkRef = useTemplateRef('ChangeLinkRef')
@@ -53,25 +63,47 @@ const tempItem = ref<LINK_ITEM_TYPE>({} as LINK_ITEM_TYPE)
 
 const query = async () => {
   commonLinkList.value = await getCommonLinkData()
+  ContextMenuRef.value?.hide()
 }
 
 const openContextMenu = (event: MouseEvent, index: number) => {
   event.preventDefault()
-  ContextMenuRef.value?.show({e: event, detail: index})
+  const item = commonLinkList.value[index]
+  if (!item || !isValidLinkId(item.id)) {
+    ContextMenuRef.value?.hide()
+    return
+  }
+  const detail: ContextMenuLinkTarget = {
+    type: 'common',
+    id: item.id,
+    index
+  }
+  ContextMenuRef.value?.show({ e: event, detail })
 }
 
 // 打开链接弹窗
 const openLinkBox = () => {
+  ContextMenuRef.value?.hide()
   emit('handleOpenLinkBox')
 }
-// 打开编辑弹窗
-const openEdit = (index: number) => {
-  const item = commonLinkList.value[index]
-  ChangeLinkRef.value?.show(JSON.parse(JSON.stringify(item)))
+// 打开编辑弹窗：显式绑定编辑意图与常用栏归属
+const openEdit = (detail: ContextMenuLinkTarget | null) => {
+  const item = resolveContextMenuLinkTarget(commonLinkList.value, detail)
+  if (!item) {
+    return
+  }
+  ChangeLinkRef.value?.show(JSON.parse(JSON.stringify(item)), {
+    mode: 'edit',
+    targetType: 'common'
+  })
 }
 // 删除链接
-const openDelete = (index: number) => {
-  tempItem.value = commonLinkList.value[index]
+const openDelete = (detail: ContextMenuLinkTarget | null) => {
+  const item = resolveContextMenuLinkTarget(commonLinkList.value, detail)
+  if (!item) {
+    return
+  }
+  tempItem.value = JSON.parse(JSON.stringify(item))
   ConfirmBoxRef.value?.show()
 }
 // 确认删除
@@ -79,14 +111,26 @@ const commitDelete = async () => {
   await deleteCommonLinkData(tempItem.value)
   await query()
 }
-// 链接表单保存回调
-const commitLink = async (e: any) => {
-  await setCommonLinkData(e)
+// 链接表单保存回调：锁内按稳定身份更新并返回真实持久化结果
+const commitLink = async (payload: ChangeLinkCommitPayload): Promise<LinkSaveResult> => {
+  const result = await saveCommonLink(payload.data, {
+    mode: payload.mode,
+    targetId: payload.targetId
+  })
   await query()
+  return result
 }
 
 onMounted(() => {
   query()
+  stopCommonSync = onStorageChange(COMMON_LINK_LIST_KEY, () => {
+    void query()
+  })
+})
+
+onUnmounted(() => {
+  stopCommonSync?.()
+  stopCommonSync = null
 })
 
 defineExpose({

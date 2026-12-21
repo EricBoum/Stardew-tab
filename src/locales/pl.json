@@ -41,7 +41,14 @@
     "deleteConfirm": "Operacja usunięcia jest nieodwracalna, kontynuować?",
     "uploadConfirm": "Przesłanie nadpisze lokalne skróty, potwierdzić?",
     "addSuccess": "Dodano Pomyślnie",
-    "categoryFull": "Bieżąca kategoria jest pełna, proszę wybrać inną"
+    "categoryFull": "Bieżąca kategoria jest pełna, proszę wybrać inną",
+    "importInvalidJson": "Import nie powiódł się: plik nie jest poprawnym formatem JSON. Obecne skróty zostały zachowane.",
+    "importEmpty": "Import nie powiódł się: kopia nie zawiera prawidłowych folderów. Obecne skróty zostały zachowane.",
+    "importInvalidData": "Import nie powiódł się: kopia zawiera nieprawidłowe dane folderu lub skrótu. Obecne skróty zostały zachowane.",
+    "importReadFailed": "Import nie powiódł się: nie można odczytać wybranego pliku. Obecne skróty zostały zachowane.",
+    "saveFailed": "Nie udało się zapisać. Twoje zmiany zostały zachowane, spróbuj ponownie.",
+    "editTargetChanged": "Ten skrót został usunięty lub przeniesiony na innej karcie i nie został zapisany.",
+    "categoryTargetChanged": "Ten folder został usunięty na innej karcie i nie został zapisany."
   },
   "link": {
     "website": "Strona",
@@ -278,6 +285,14 @@
     "weatherStormy": "Burza",
     "weatherSnowy": "Śnieg",
     "intensityTitle": "Intensywność",
+    "moreOptions": "Więcej opcji sceny",
+    "celestialTitle": "Słońce i księżyc",
+    "celestialAuto": "Auto",
+    "celestialShow": "Pokaż",
+    "celestialHide": "Ukryj",
+    "skyTitle": "Kolory nieba",
+    "skyWeather": "Wg pogody",
+    "skyClear": "Pogodne niebo",
     "resetAuto": "Auto"
   }
 }

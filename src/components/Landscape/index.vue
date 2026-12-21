@@ -17,7 +17,7 @@
         @animationend="handleMeteorEnd"
       ></i>
     </div>
-    <template v-if="scene.clear">
+    <template v-if="scene.showCelestial">
       <CelestialBody v-if="sun.visible" :minute="minute" :moving="moving" :moon="false" />
       <CelestialBody v-if="moon.visible" :minute="minute" :moving="moving" :moon="true" />
     </template>
@@ -45,6 +45,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch, type CSSProperties } from 'vue'
 import { getCloudMasks, getLandscape, getOrbit } from '@/libs/daylight'
+import type { SceneCelestialMode, SceneSkyMode } from '@/libs/const/type'
 import type { WeatherIconKey } from '@/libs/const/weatherMap'
 import CelestialBody from './CelestialBody.vue'
 import SkyClouds from './SkyClouds.vue'
@@ -80,11 +81,23 @@ interface MeteorState {
   style: CSSProperties
 }
 
-const props = defineProps<{ minute: number; moving: boolean; weather: WeatherIconKey }>()
-const scene = computed(() => getLandscape(props.minute, props.weather))
+const props = withDefaults(defineProps<{
+  minute: number
+  moving: boolean
+  weather: WeatherIconKey
+  celestialMode?: SceneCelestialMode
+  skyMode?: SceneSkyMode
+}>(), {
+  celestialMode: 'auto',
+  skyMode: 'weather'
+})
+const scene = computed(() => getLandscape(props.minute, props.weather, {
+  celestialMode: props.celestialMode,
+  skyMode: props.skyMode
+}))
 const sun = computed(() => getOrbit(props.minute, false))
 const moon = computed(() => getOrbit(props.minute, true))
-const cloudMasks = computed(() => getCloudMasks(props.minute, props.weather))
+const cloudMasks = computed(() => getCloudMasks(props.minute, props.weather, props.celestialMode))
 const hasBankLightMask = computed(() => cloudMasks.value.bankGradients.length > 0)
 const bankStyle = computed<CSSProperties>(() => (
   hasBankLightMask.value

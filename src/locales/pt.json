@@ -41,7 +41,14 @@
     "deleteConfirm": "A operação de exclusão é irreversível, deseja continuar",
     "uploadConfirm": "O upload substituirá a lista local de atalhos, confirma a operação",
     "addSuccess": "Adicionado com sucesso",
-    "categoryFull": "O número de links nesta categoria está cheio, escolha outra"
+    "categoryFull": "O número de links nesta categoria está cheio, escolha outra",
+    "importInvalidJson": "Falha na importação: o arquivo não é um JSON válido. Seus atalhos atuais foram mantidos.",
+    "importEmpty": "Falha na importação: o backup não contém pastas válidas. Seus atalhos atuais foram mantidos.",
+    "importInvalidData": "Falha na importação: o backup contém dados inválidos de pasta ou link. Seus atalhos atuais foram mantidos.",
+    "importReadFailed": "Falha na importação: não foi possível ler o arquivo selecionado. Seus atalhos atuais foram mantidos.",
+    "saveFailed": "Falha ao salvar. Suas alterações foram mantidas; tente novamente.",
+    "editTargetChanged": "Este atalho foi excluído ou movido em outra aba e não foi salvo.",
+    "categoryTargetChanged": "Esta pasta foi excluída em outra aba e não foi salva."
   },
   "link": {
     "website": "Site",
@@ -278,6 +285,14 @@
     "weatherStormy": "Tempestade",
     "weatherSnowy": "Neve",
     "intensityTitle": "Intensidade",
+    "moreOptions": "Mais opções de cena",
+    "celestialTitle": "Sol e lua",
+    "celestialAuto": "Auto",
+    "celestialShow": "Mostrar",
+    "celestialHide": "Ocultar",
+    "skyTitle": "Cores do céu",
+    "skyWeather": "Seguir clima",
+    "skyClear": "Céu limpo",
     "resetAuto": "Automático"
   }
 }

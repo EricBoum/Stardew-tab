@@ -24,6 +24,8 @@ export type WeatherDisplayMode = 'real' | 'custom'
 export type CustomWeatherIntensity = 'light' | 'medium' | 'heavy' | 'extreme'
 export type ThemeMode = 'auto' | 'day' | 'night' | 'fixed'
 export type SearchOpenMode = 'newTab' | 'currentTab'
+export type SceneCelestialMode = 'auto' | 'show' | 'hide'
+export type SceneSkyMode = 'weather' | 'clear'
 
 export interface LINK_ITEM_TYPE {
   parentId?: string | number;
@@ -56,4 +58,6 @@ export interface SYSTEM_SETTING {
   weatherDisplayMode: WeatherDisplayMode;
   customWeatherIconKey: WeatherIconKey;
   customWeatherIntensity: CustomWeatherIntensity;
+  sceneCelestialMode: SceneCelestialMode;
+  sceneSkyMode: SceneSkyMode;
 }
