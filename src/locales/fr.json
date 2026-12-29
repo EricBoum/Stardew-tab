@@ -46,6 +46,13 @@
     "importEmpty": "Échec de l'importation : la sauvegarde ne contient aucun dossier valide. Vos raccourcis actuels ont été conservés.",
     "importInvalidData": "Échec de l'importation : la sauvegarde contient des données de dossier ou de lien invalides. Vos raccourcis actuels ont été conservés.",
     "importReadFailed": "Échec de l'importation : impossible de lire le fichier sélectionné. Vos raccourcis actuels ont été conservés.",
+    "invalidLinkUrl": "Saisissez un domaine ou une URL HTTP(S) valide.",
+    "categoryDeleteFailed": "Dossier non supprimé. Gardez au moins un dossier. Actualisez et réessayez.",
+    "exportInvalidData": "Échec de l’exportation. Vérifiez les noms des dossiers et des sites ainsi que les URL. Vos favoris sont intacts.",
+    "exportUnavailable": "Impossible de lire les derniers favoris. Vérifiez qu’un dossier existe et réessayez.",
+    "settingsSaveFailed": "Enregistrement des paramètres impossible. Réessayez.",
+    "linkDeleteFailed": "Favori non supprimé. Actualisez la page et réessayez.",
+    "iconAccessFailed": "Impossible de lire ou d’enregistrer l’icône. Réessayez.",
     "saveFailed": "Échec de l’enregistrement. Vos modifications ont été conservées, veuillez réessayer.",
     "editTargetChanged": "Ce raccourci a été supprimé ou déplacé dans un autre onglet et n’a pas été enregistré.",
     "categoryTargetChanged": "Ce dossier a été supprimé dans un autre onglet et n’a pas été enregistré."

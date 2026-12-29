@@ -1,5 +1,9 @@
 <template>
-  <StardewDialog v-model="visible">
+  <StardewDialog
+    :model-value="visible"
+    :close-on-mask="!isSaving"
+    @update:model-value="handleDialogVisibleChange"
+  >
     <template #default>
       <div
         class="site-dialog stardew-font"
@@ -17,6 +21,7 @@
           <button
             type="button"
             class="dialog-close-btn pointer"
+            :disabled="isSaving"
             :aria-label="$t('common.close')"
             @click="hide"
           >
@@ -60,7 +65,11 @@
               <div class="icon-source-panel">
                 <div class="icon-preview-slot">
                   <template v-if="currentIconSource !== 'text'">
-                    <LinkIcon v-if="formData.logo || formData.iconId || formData.builtinIconKey" :detail="formData" />
+                    <LinkIcon
+                      v-if="hasPreviewIcon"
+                      :detail="formData"
+                      :preview-src="pendingPreviewUrl"
+                    />
                     <div v-else class="icon-empty-glyph" aria-hidden="true">
                       <svg
                         width="28"
@@ -121,12 +130,12 @@
                         class="site-btn-primary pointer"
                         @click="openUpload"
                       >
-                        {{ formData.iconId ? $t('common.upload') : $t('pixelIcon.uploadIcon') }}
+                        {{ hasUploadIcon ? $t('common.upload') : $t('pixelIcon.uploadIcon') }}
                       </button>
                       <button
                         type="button"
                         class="site-btn-secondary pointer"
-                        :disabled="!formData.iconId"
+                        :disabled="!hasUploadIcon"
                         @click="openUploadEditor"
                       >
                         {{ $t('pixelIcon.pixelize') }}
@@ -205,12 +214,13 @@ import StardewInput from '@/components/_components/StardewInput/index.vue'
 import PixelIconDialog from '@/components/_components/PixelIconDialog/index.vue'
 import { useBuiltinIcon } from '@/hooks/useBuiltinIcon'
 import LinkIcon from '@/components/_common/LinkIcon/index.vue'
-import { defineAsyncComponent, computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { defineAsyncComponent, computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import type { LINK_ITEM_TYPE } from '@/libs/const/type.ts'
 import type { LinkMutationMode, LinkSaveResult } from '@/libs/index.ts'
 import type { LinkDragListType } from '@/libs/linkDragMerge'
 import { useI18n } from 'vue-i18n'
-import { getIconBlob, saveIconBlob } from '@/libs/db/iconRepository'
+import { deleteIconBlob, getIconBlob, saveIconBlob } from '@/libs/db/iconRepository'
+import { normalizeLinkUrl } from '@/libs/linkUrl'
 import { resolveFavicon } from '@/libs/favicon'
 import type { BuiltinIcon } from '@/libs/const/builtinIcons'
 import { getBuiltinIconDisplayName } from '@/libs/iconLibraryI18n'
@@ -248,6 +258,10 @@ const emit = defineEmits([ 'on-commit' ])
 const PixelIconDialogRef = useTemplateRef('PixelIconDialogRef')
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
 let faviconRequestId = 0
+let dialogSessionToken = 0
+// 待提交的上传/像素化图标仅保存在内存与临时预览 URL 中，提交时再写入 IndexedDB
+const pendingUploadBlob = shallowRef<Blob | null>(null)
+const pendingPreviewUrl = shallowRef<string>('')
 const ICON_SOURCE_LIST: ICON_SOURCE[] = [
   {
     source: 'favicon',
@@ -289,6 +303,8 @@ const sessionTargetType = shallowRef<LinkDragListType>('current')
 const sessionTargetId = shallowRef<string | number | undefined>(undefined)
 const sessionTabId = shallowRef<string | number | undefined>(undefined)
 const currentIconSource = computed<IconSource>(() => formData.value.iconSource || (formData.value.type === 'text' ? 'text' : 'favicon'))
+const hasUploadIcon = computed(() => Boolean(pendingUploadBlob.value || formData.value.iconId))
+const hasPreviewIcon = computed(() => Boolean(pendingPreviewUrl.value || formData.value.logo || formData.value.iconId || formData.value.builtinIconKey))
 const selectedBuiltinIcon = useBuiltinIcon(() => formData.value.builtinIconKey)
 const selectedBuiltinIconName = computed(() => selectedBuiltinIcon.value ? getBuiltinIconDisplayName(selectedBuiltinIcon.value, t, te) : '')
 const getUrlPlaceholder = computed(() => {
@@ -308,7 +324,25 @@ const normalizeLinkIconSource = (item: LINK_ITEM_TYPE): LINK_ITEM_TYPE => {
   }
 }
 
+const clearPendingUpload = () => {
+  if (pendingPreviewUrl.value) {
+    URL.revokeObjectURL(pendingPreviewUrl.value)
+    pendingPreviewUrl.value = ''
+  }
+  pendingUploadBlob.value = null
+}
+
+const setPendingUpload = (blob: Blob) => {
+  clearPendingUpload()
+  pendingUploadBlob.value = blob
+  pendingPreviewUrl.value = URL.createObjectURL(blob)
+}
+
 const show = (item?: LINK_ITEM_TYPE, options?: ChangeLinkShowOptions) => {
+  dialogSessionToken += 1
+  faviconRequestId += 1
+  isFetchingIcon.value = false
+  clearPendingUpload()
   const mode: LinkMutationMode = options?.mode ?? (item?.id ? 'edit' : 'create')
   const targetType: LinkDragListType = options?.targetType ?? (item?.parentId ? 'current' : 'common')
   sessionMode.value = mode
@@ -339,6 +373,13 @@ const show = (item?: LINK_ITEM_TYPE, options?: ChangeLinkShowOptions) => {
   }
   visible.value = true
 }
+const handleDialogVisibleChange = (nextVisible: boolean) => {
+  if (!nextVisible && isSaving.value) {
+    return
+  }
+  visible.value = nextVisible
+}
+
 const hide = () => {
   if (isSaving.value) {
     return
@@ -365,86 +406,152 @@ const resolveSaveErrorMessage = (result: LinkSaveResult | boolean): string => {
 }
 
 const clearIcon = () => {
+  if (isSaving.value) {
+    return
+  }
+  clearPendingUpload()
   formData.value.logo = ''
   formData.value.iconId = ''
   formData.value.builtinIconKey = ''
+  errorMessage.value = ''
 }
 
-// 校验URL
-const isValidUrl = (url: string): boolean => {
-  try {
-    const urlObj = new URL(url)
-    return [ 'http:', 'https:' ].includes(urlObj.protocol)
-  } catch (e) {
-    return false
-  }
-}
-
-// 保存网站：明确新增/编辑意图，仅持久化成功后关闭，失败保留表单并提示
+// 保存网站：提交前快照目标归属、身份与会话序号，避免异步写图标期间会话切换导致写错对象或误清表单
 const save = async (): Promise<undefined> => {
   if (isSaving.value) {
     return
   }
+  const name = formData.value.name.trim()
+  const url = normalizeLinkUrl(formData.value.url)
+  if (!name || !url) {
+    errorMessage.value = t(!name ? 'form.placeholderName' : 'message.invalidLinkUrl')
+    return
+  }
+  const saveSessionToken = dialogSessionToken
   const mode = sessionMode.value
+  const targetType = sessionTargetType.value
+  const targetId = sessionTargetId.value
+  const tabId = sessionTabId.value
+  const iconSource = currentIconSource.value
+  const uploadBlob = iconSource === 'upload' ? pendingUploadBlob.value : null
+  const isCurrentSession = () => saveSessionToken === dialogSessionToken
+
   const temp: LINK_ITEM_TYPE = {
     ...formData.value,
-    type: currentIconSource.value === 'text' ? 'text' : 'img',
-    iconSource: currentIconSource.value
+    name,
+    url,
+    type: iconSource === 'text' ? 'text' : 'img',
+    iconSource
   }
-  if (mode === 'edit' && sessionTargetId.value !== undefined) {
-    temp.id = sessionTargetId.value
+  if (mode === 'edit' && targetId !== undefined) {
+    temp.id = targetId
   } else if (mode === 'create' && !temp.id) {
     temp.id = Date.now()
   }
 
-  if (!props.commitHandler) {
-    emit('on-commit', temp)
-    hide()
-    return
-  }
-
   isSaving.value = true
   errorMessage.value = ''
+  let newlySavedIconId = ''
   try {
+    if (uploadBlob) {
+      try {
+        newlySavedIconId = await saveIconBlob(uploadBlob)
+      } catch (iconError) {
+        console.warn('Failed to persist uploaded website icon', iconError)
+        if (isCurrentSession()) {
+          errorMessage.value = t('message.iconAccessFailed')
+        }
+        return
+      }
+      // 若图标写完时所属编辑会话已结束或被新会话替代，撤销刚写入的新图标并中止，绝不写入新目标
+      if (!isCurrentSession()) {
+        await deleteIconBlob(newlySavedIconId).catch(() => {})
+        return
+      }
+      temp.iconId = newlySavedIconId
+      temp.logo = ''
+      temp.builtinIconKey = ''
+    }
+
+    if (!props.commitHandler) {
+      if (isCurrentSession()) {
+        clearPendingUpload()
+        emit('on-commit', temp)
+        isSaving.value = false
+        errorMessage.value = ''
+        visible.value = false
+      } else if (newlySavedIconId) {
+        await deleteIconBlob(newlySavedIconId).catch(() => {})
+      }
+      return
+    }
+
     const result = await props.commitHandler({
       mode,
-      targetType: sessionTargetType.value,
-      targetId: sessionTargetId.value,
-      tabId: sessionTabId.value,
+      targetType,
+      targetId,
+      tabId,
       data: temp
     })
     const ok = typeof result === 'boolean' ? result : Boolean(result?.ok)
     if (ok) {
-      isSaving.value = false
-      errorMessage.value = ''
-      visible.value = false
+      if (isCurrentSession()) {
+        clearPendingUpload()
+        isSaving.value = false
+        errorMessage.value = ''
+        visible.value = false
+      }
       return
     }
-    errorMessage.value = resolveSaveErrorMessage(result)
+    // 链接写入未生效时清理本次刚写入的新图标，保留当前会话的内存预览以供重试且不动旧图标
+    if (newlySavedIconId) {
+      await deleteIconBlob(newlySavedIconId).catch(() => {})
+    }
+    if (isCurrentSession()) {
+      errorMessage.value = resolveSaveErrorMessage(result)
+    }
   } catch (error) {
+    if (newlySavedIconId) {
+      await deleteIconBlob(newlySavedIconId).catch(() => {})
+    }
     console.warn('Failed to save website', error)
-    errorMessage.value = t('message.saveFailed')
+    if (isCurrentSession()) {
+      errorMessage.value = t('message.saveFailed')
+    }
   } finally {
-    isSaving.value = false
+    if (isCurrentSession()) {
+      isSaving.value = false
+    }
   }
 }
 
 watch(visible, (nextVisible) => {
   if (!nextVisible) {
+    dialogSessionToken += 1
+    faviconRequestId += 1
+    isFetchingIcon.value = false
+    clearPendingUpload()
     errorMessage.value = ''
     isSaving.value = false
   }
 })
 
+onBeforeUnmount(() => {
+  dialogSessionToken += 1
+  faviconRequestId += 1
+  clearPendingUpload()
+})
+
 // 使用默认图标
 const useDefaultIcon = async (forceRefresh = false): Promise<void> => {
-  if (!formData.value.url || !isValidUrl(formData.value.url)) {
+  const url = normalizeLinkUrl(formData.value.url)
+  if (!url) {
     return
   }
   const requestId = ++faviconRequestId
   isFetchingIcon.value = true
   try {
-    const favicon = await resolveFavicon(formData.value.url, {forceRefresh})
+    const favicon = await resolveFavicon(url, {forceRefresh})
     if (requestId !== faviconRequestId || currentIconSource.value !== 'favicon') {
       return
     }
@@ -453,6 +560,8 @@ const useDefaultIcon = async (forceRefresh = false): Promise<void> => {
     formData.value.builtinIconKey = ''
     formData.value.iconSource = 'favicon'
     formData.value.type = 'img'
+  } catch (error) {
+    console.warn('Failed to fetch website favicon', error)
   } finally {
     if (requestId === faviconRequestId) {
       isFetchingIcon.value = false
@@ -462,18 +571,25 @@ const useDefaultIcon = async (forceRefresh = false): Promise<void> => {
 
 // 尝试获取网站favicon
 const fetchFavicon = async (): Promise<void> => {
-  if (currentIconSource.value === 'favicon' && formData.value.url && isValidUrl(formData.value.url)) {
+  if (currentIconSource.value === 'favicon') {
     await useDefaultIcon()
   }
 }
 
 // 修改图标来源
 const changeIconSource = (source: IconSource): void => {
+  if (isSaving.value) {
+    return
+  }
   const previousSource = currentIconSource.value
   if (source !== 'favicon') {
     faviconRequestId += 1
     isFetchingIcon.value = false
   }
+  if (source !== 'upload') {
+    clearPendingUpload()
+  }
+  errorMessage.value = ''
   formData.value.iconSource = source
   formData.value.type = source === 'text' ? 'text' : 'img'
   if (source === 'favicon') {
@@ -499,42 +615,77 @@ const changeIconSource = (source: IconSource): void => {
 }
 
 const openUpload = () => {
+  if (isSaving.value) {
+    return
+  }
   fileInput.value?.click()
 }
 
-const handleUpload = async (event: Event) => {
+const handleUpload = (event: Event) => {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) {
+  if (!file || isSaving.value) {
     return
   }
+  errorMessage.value = ''
   formData.value.iconSource = 'upload'
   formData.value.type = 'img'
   formData.value.logo = ''
   formData.value.builtinIconKey = ''
-  formData.value.iconId = await saveIconBlob(file)
+  formData.value.iconId = ''
+  setPendingUpload(file)
 }
 
 const openUploadEditor = async () => {
-  if (!formData.value.iconId) {
+  if (isSaving.value) {
     return
   }
-  const blob = await getIconBlob(formData.value.iconId)
-  if (blob) {
+  errorMessage.value = ''
+  if (pendingUploadBlob.value) {
+    PixelIconDialogRef.value?.show(pendingUploadBlob.value, `${ formData.value.name || 'stardew-tab-icon' }.png`)
+    return
+  }
+  const currentIconId = formData.value.iconId
+  if (!currentIconId) {
+    return
+  }
+  const token = dialogSessionToken
+  try {
+    const blob = await getIconBlob(currentIconId)
+    if (token !== dialogSessionToken || !visible.value) {
+      return
+    }
+    if (!blob) {
+      errorMessage.value = t('message.iconAccessFailed')
+      return
+    }
     PixelIconDialogRef.value?.show(blob, `${ formData.value.name || 'stardew-tab-icon' }.png`)
+  } catch (error) {
+    if (token !== dialogSessionToken || !visible.value) {
+      return
+    }
+    console.warn('Failed to read website icon for pixel editor', error)
+    errorMessage.value = t('message.iconAccessFailed')
   }
 }
 
-const applyPixelIcon = ({iconId}: { iconId: string }) => {
-  formData.value.iconId = iconId
+const applyPixelIcon = ({blob}: { blob: Blob }) => {
+  errorMessage.value = ''
+  formData.value.iconId = ''
   formData.value.logo = ''
   formData.value.builtinIconKey = ''
   formData.value.type = 'img'
   formData.value.iconSource = 'upload'
+  setPendingUpload(blob)
 }
 
 const selectBuiltinIcon = (icon: BuiltinIcon) => {
+  if (isSaving.value) {
+    return
+  }
+  clearPendingUpload()
+  errorMessage.value = ''
   formData.value.builtinIconKey = icon.key
   formData.value.logo = ''
   formData.value.iconId = ''

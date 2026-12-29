@@ -42,6 +42,10 @@ export const openDb = (): Promise<IDBDatabase> => {
         db.close()
         dbPromise = null
       }
+      // 浏览器异常关闭连接时清理缓存 Promise，确保后续图标与收藏读写可重新建连
+      db.onclose = () => {
+        dbPromise = null
+      }
       resolve(db)
     }
     request.onerror = () => {

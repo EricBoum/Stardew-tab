@@ -409,7 +409,7 @@ watch(() => props.visible, (isVisible, _, onCleanup) => {
     return
   }
   const handleKeydown = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape') return
+    if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('.stardew-dialog-mask, [data-scene-panel][inert]')) return
     event.preventDefault()
     emit('cancel')
   }

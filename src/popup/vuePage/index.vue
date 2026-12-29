@@ -108,6 +108,7 @@ import type { LINK_ITEM_TYPE } from '@/libs/const/type.ts'
 import { getLinkData, getCommonLinkData, saveCommonLink, saveFolderLink } from '@/libs/index.ts'
 import { MAX_COMMON_NUM, MAX_CURRENT_NUM } from '@/libs/const/index.ts'
 import { useI18n } from 'vue-i18n'
+import { normalizeLinkUrl } from '@/libs/linkUrl'
 import { resolveFavicon } from '@/libs/favicon'
 import type { BuiltinIcon } from '@/libs/const/builtinIcons'
 import { getBuiltinIconDisplayName } from '@/libs/iconLibraryI18n'
@@ -210,19 +211,15 @@ const init = async () => {
   }
   void useDefaultIcon()
 }
-// 校验URL
-const isValidUrl = (url: string): boolean => {
-  try {
-    const urlObj = new URL(url)
-    return [ 'http:', 'https:' ].includes(urlObj.protocol)
-  } catch (e) {
-    return false
-  }
-}
-
 // 保存网站：防重复提交，仅持久化成功后展示成功提示并关闭，失败保留表单并明确提示
 const save = async (): Promise<undefined> => {
   if (isSaving.value || showMask.value) {
+    return
+  }
+  const name = formData.value.name.trim()
+  const url = normalizeLinkUrl(formData.value.url)
+  if (!name || !url) {
+    hintMessage.value = $t(!name ? 'form.placeholderName' : 'message.invalidLinkUrl')
     return
   }
   if (checkForm()) {
@@ -233,6 +230,8 @@ const save = async (): Promise<undefined> => {
   hintMessage.value = ''
   const temp: LINK_ITEM_TYPE = {
     ...formData.value,
+    name,
+    url,
     id: '',
     type: currentIconSource.value === 'text' ? 'text' : 'img',
     iconSource: currentIconSource.value
@@ -282,13 +281,14 @@ const checkForm = () => {
 
 // 使用默认图标
 const useDefaultIcon = async (forceRefresh = false): Promise<void> => {
-  if (!formData.value.url || !isValidUrl(formData.value.url)) {
+  const url = normalizeLinkUrl(formData.value.url)
+  if (!url) {
     return
   }
   const requestId = ++faviconRequestId
   isFetchingIcon.value = true
   try {
-    const favicon = await resolveFavicon(formData.value.url, {forceRefresh})
+    const favicon = await resolveFavicon(url, {forceRefresh})
     if (requestId !== faviconRequestId || currentIconSource.value !== 'favicon') {
       return
     }
@@ -306,7 +306,7 @@ const useDefaultIcon = async (forceRefresh = false): Promise<void> => {
 
 // 尝试获取网站favicon
 const fetchFavicon = async (): Promise<void> => {
-  if (currentIconSource.value === 'favicon' && formData.value.url && isValidUrl(formData.value.url)) {
+  if (currentIconSource.value === 'favicon') {
     await useDefaultIcon()
   }
 }

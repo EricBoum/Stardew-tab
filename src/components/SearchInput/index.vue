@@ -1,7 +1,25 @@
 <template>
-  <div :class="['SearchInput transition-[0.3s] w-1/2 h-[62px] mt-[29vh] relative', getShadow && 'is-night']">
-    <EngineSelection :model-value="selectedEngine" :engines="visibleEngines" @update:model-value="onSelectEngine" />
-    <div :class="['search-rail relative w-full h-full', getShadow && 'shadow-[0_5px_40px_5px_rgba(255,255,200,0.4)]']">
+  <div ref="searchWrapRef" :class="['SearchInput transition-[0.3s] w-1/2 h-[62px] mt-[29vh] relative', getShadow && 'is-night']">
+    <canvas
+      v-if="props.needSpriteCanvas"
+      ref="searchBackCanvas"
+      class="encounter-search-canvas encounter-search-back-canvas"
+      aria-hidden="true"
+    ></canvas>
+    <EngineSelection
+      :model-value="selectedEngine"
+      :engines="visibleEngines"
+      @update:model-value="onSelectEngine"
+      @tabs-layout-change="handleTabsLayoutChange"
+    />
+    <div ref="searchRailRef" :class="['search-rail relative w-full h-full', getShadow && 'shadow-[0_5px_40px_5px_rgba(255,255,200,0.4)]']">
+      <span
+        class="search-rivet-hit"
+        aria-hidden="true"
+        @mousedown="handleRivetMouseDown"
+        @pointerdown.stop
+        @click="handleRivetClick"
+      ></span>
       <SpecialInput
         :model-value="inputValue"
         :has-suggestions="hasSuggestions"
@@ -13,6 +31,12 @@
         @dismiss-suggestions="handleDismissSuggestions"
       />
     </div>
+    <canvas
+      v-if="props.needSpriteCanvas"
+      ref="searchFrontCanvas"
+      class="encounter-search-canvas encounter-search-front-canvas"
+      aria-hidden="true"
+    ></canvas>
     <QuickJump
       :list="quickJumpList"
       :active-index="activeSuggestionIndex"
@@ -27,9 +51,10 @@
 import SpecialInput from './SpecialInput.vue'
 import EngineSelection from './EngineSelection.vue'
 import QuickJump from './QuickJump.vue'
-import { ref, shallowRef, watch, onMounted, computed } from 'vue'
+import { ref, shallowRef, watch, onMounted, onBeforeUnmount, computed, useTemplateRef, nextTick } from 'vue'
 import { type INFORMATION } from '@/libs/const/index.ts'
 import type { SearchEngine } from '@/libs/const/type'
+import type { EncounterCanvasLayer, SearchAnchor, SearchTabAnchor } from '@/libs/encounters/types'
 import { buildSearchUrl } from '@/libs/searchEngines'
 import { getSearchSuggestions, type SearchSuggestionItem } from '@/libs/searchSuggestions'
 import { useSystemSettings } from '@/hooks/useSystemSettings'
@@ -44,10 +69,26 @@ import {
 
 const SUGGESTION_LISTBOX_ID = 'stardew-search-suggestions'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   information: INFORMATION;
   isNightTheme: boolean;
+  needSpriteCanvas?: boolean;
+  onSpriteCanvasMount?: (layer: EncounterCanvasLayer, canvas: HTMLCanvasElement | null) => void;
+  onRegisterEncounterHost?: (host: {
+    readAnchor: () => SearchAnchor | null;
+    setRailShake: (x: number, y: number) => void;
+  } | null) => void;
+  onTabsLayoutChange?: () => void;
+}>(), {
+  needSpriteCanvas: false
+})
+const emit = defineEmits<{
+  rivetClick: [];
 }>()
+const searchWrapRef = useTemplateRef<HTMLElement>('searchWrapRef')
+const searchRailRef = useTemplateRef<HTMLElement>('searchRailRef')
+const searchBackCanvasRef = useTemplateRef<HTMLCanvasElement>('searchBackCanvas')
+const searchFrontCanvasRef = useTemplateRef<HTMLCanvasElement>('searchFrontCanvas')
 const { systemSettings: systemDetail } = useSystemSettings()
 const { visibleEngines, selectedEngine, init: initEngines, setSelected } = useSearchEngines()
 const inputValue = shallowRef<string>('')
@@ -181,8 +222,107 @@ const onSelectEngine = (engine: SearchEngine) => {
   setSelected(engine.id)
 }
 
+// 采集当前实际可见的引擎页签相对木框的本地坐标，支持 1/3/12 引擎、横向滚动与窄窗适配
+const readSearchEncounterAnchor = (): SearchAnchor | null => {
+  const wrapEl = searchWrapRef.value
+  const railEl = searchRailRef.value
+  if (!wrapEl || !railEl) {
+    return null
+  }
+  const railRect = railEl.getBoundingClientRect()
+  if (railRect.width <= 0 || railRect.height <= 0) {
+    return null
+  }
+  const listEl = wrapEl.querySelector<HTMLElement>('.EngineSelection')
+  const listRect = listEl ? listEl.getBoundingClientRect() : null
+  const tabs: SearchTabAnchor[] = []
+  const tabEls = wrapEl.querySelectorAll<HTMLElement>('.EngineSelection .engine-tab')
+
+  tabEls.forEach((el) => {
+    const rect = el.getBoundingClientRect()
+    const visLeft = listRect ? Math.max(rect.left, listRect.left) : rect.left
+    const visRight = listRect ? Math.min(rect.right, listRect.right) : rect.right
+    const visWidth = visRight - visLeft
+    if (visWidth < 16) {
+      return
+    }
+    const left = visLeft - railRect.left
+    const right = visRight - railRect.left
+    tabs.push({
+      left,
+      right,
+      top: rect.top - railRect.top,
+      cx: (left + right) * 0.5,
+      width: visWidth,
+      isActive: el.classList.contains('is-active')
+    })
+  })
+
+  return {
+    railWidth: railRect.width,
+    railHeight: railRect.height,
+    tabs
+  }
+}
+
+// 纯原生位移轻颤，不触发 Vue 逐帧更新且归零后移除内联 transform
+const setRailShake = (x: number, y: number): void => {
+  const railEl = searchRailRef.value
+  if (!railEl) return
+  if (x === 0 && y === 0) {
+    railEl.style.removeProperty('transform')
+    return
+  }
+  railEl.style.transform = `translate3d(${x}px, ${y}px, 0)`
+}
+
+const handleTabsLayoutChange = (): void => {
+  props.onTabsLayoutChange?.()
+}
+
+const handleRivetMouseDown = (event: MouseEvent): void => {
+  if (event.button !== 0) return
+  // 防止连点铜钉时抢占输入框焦点或产生选区
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+const handleRivetClick = (event: MouseEvent): void => {
+  if (event.button !== 0) return
+  event.preventDefault()
+  event.stopPropagation()
+  emit('rivetClick')
+}
+
+watch(searchBackCanvasRef, (canvas) => {
+  props.onSpriteCanvasMount?.('searchBack', canvas)
+}, { flush: 'post' })
+
+watch(searchFrontCanvasRef, (canvas) => {
+  props.onSpriteCanvasMount?.('searchFront', canvas)
+}, { flush: 'post' })
+
+watch(
+  () => [visibleEngines.value.length, selectedEngine.value?.id],
+  () => {
+    if (!props.needSpriteCanvas) return
+    nextTick(() => {
+      props.onTabsLayoutChange?.()
+    })
+  }
+)
+
 onMounted(() => {
   initEngines()
+  props.onRegisterEncounterHost?.({
+    readAnchor: readSearchEncounterAnchor,
+    setRailShake
+  })
+})
+
+onBeforeUnmount(() => {
+  setRailShake(0, 0)
+  props.onRegisterEncounterHost?.(null)
 })
 
 watch(
@@ -196,6 +336,8 @@ watch(
 
 <style lang="less" scoped>
 .SearchInput {
+  // 窄窗给右侧 230px 看板留出间距，保持输入宽度。
+  margin-right: clamp(0px, calc(476px - 50vw), 25vw);
   z-index: 10;
   isolation: isolate;
 }
@@ -225,5 +367,30 @@ watch(
 
 .SearchInput.is-night .search-rail {
   box-shadow: 0 4px 0 rgba(35, 19, 25, 0.31), 0 5px 40px 5px rgba(255, 255, 200, 0.4);
+}
+
+.encounter-search-canvas {
+  position: absolute;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+.encounter-search-back-canvas {
+  z-index: 0;
+}
+
+.encounter-search-front-canvas {
+  z-index: 6;
+}
+
+// 左上铜钉热区：覆盖 wood-frame.svg 左上 (0..15, 0..15) 铜钉范围，与页签 (left: 15px) 及放大镜零重叠
+.search-rivet-hit {
+  position: absolute;
+  left: -12px;
+  top: -12px;
+  width: 15px;
+  height: 15px;
+  z-index: 4;
+  user-select: none;
 }
 </style>

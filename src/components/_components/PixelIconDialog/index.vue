@@ -139,7 +139,6 @@ import StardewDialog from '@/components/_components/StardewDialog/index.vue'
 import { computed, reactive, ref, watch, useTemplateRef, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { pixelateImage, type ColorAdjustOptions, type ColorCount, type PixelBackground, type PixelateOptions, type PixelSize } from '@/libs/pixelate'
-import { saveIconBlob } from '@/libs/db/iconRepository'
 
 type PixelSource = string | Blob | File
 type ColorAdjustKey = keyof ColorAdjustOptions
@@ -151,8 +150,9 @@ interface StylePreset {
 
 const { t: $t } = useI18n()
 
+// 仅回传内存中的处理结果 Blob，由调用方在最终提交时统一落库，避免取消表单残留孤儿图标
 const emit = defineEmits<{
-  (e: 'apply', payload: { iconId: string }): void
+  (e: 'apply', payload: { blob: Blob }): void
 }>()
 
 const visible = ref<boolean>(false)
@@ -432,12 +432,11 @@ const hide = () => {
   visible.value = false
 }
 
-const applyIcon = async () => {
-  if (!currentBlob.value) {
+const applyIcon = () => {
+  if (!currentBlob.value || isProcessing.value) {
     return
   }
-  const iconId = await saveIconBlob(currentBlob.value)
-  emit('apply', {iconId})
+  emit('apply', {blob: currentBlob.value})
   hide()
 }
 
@@ -469,6 +468,9 @@ const handleFallbackUpload = (event: Event) => {
 }
 
 watch(options, () => {
+  if (!visible.value || !source.value) {
+    return
+  }
   clampCrop()
   clampBorderRadius()
   renderPreview()
@@ -476,6 +478,10 @@ watch(options, () => {
 
 watch(visible, (isVisible) => {
   if (!isVisible) {
+    // 递增渲染序号以作废在途异步结果，及时释放可能晚到的预览 object URL
+    renderToken += 1
+    isProcessing.value = false
+    handleCropPointerUp()
     source.value = null
     currentBlob.value = null
     errorMessage.value = ''
@@ -486,6 +492,8 @@ watch(visible, (isVisible) => {
 })
 
 onBeforeUnmount(() => {
+  renderToken += 1
+  handleCropPointerUp()
   revokePreview()
   revokeSourcePreview()
 })

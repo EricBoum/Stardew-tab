@@ -46,6 +46,13 @@
     "importEmpty": "İçe aktarma başarısız: yedekte geçerli klasör bulunmuyor. Mevcut kısayollarınız korundu.",
     "importInvalidData": "İçe aktarma başarısız: yedek geçersiz klasör veya bağlantı verisi içeriyor. Mevcut kısayollarınız korundu.",
     "importReadFailed": "İçe aktarma başarısız: seçilen dosya okunamadı. Mevcut kısayollarınız korundu.",
+    "invalidLinkUrl": "Geçerli bir alan adı veya HTTP(S) adresi girin.",
+    "categoryDeleteFailed": "Klasör silinemedi. En az bir klasör bırakın. Sayfayı yenileyip tekrar deneyin.",
+    "exportInvalidData": "Dışa aktarılamadı. Klasör ve site adlarını ve adresleri kontrol edin. Yer imleri değişmedi.",
+    "exportUnavailable": "Güncel yer imleri okunamadı. Bir klasör olduğundan emin olup tekrar deneyin.",
+    "settingsSaveFailed": "Ayarlar kaydedilemedi. Tekrar deneyin.",
+    "linkDeleteFailed": "Yer imi silinemedi. Sayfayı yenileyip tekrar deneyin.",
+    "iconAccessFailed": "Simge okunamadı veya kaydedilemedi. Tekrar deneyin.",
     "saveFailed": "Kaydetme başarısız oldu. Değişiklikleriniz korundu, lütfen tekrar deneyin.",
     "editTargetChanged": "Bu kısayol başka bir sekmede silindi veya taşındı, kaydedilmedi.",
     "categoryTargetChanged": "Bu klasör başka bir sekmede silindi, kaydedilmedi."

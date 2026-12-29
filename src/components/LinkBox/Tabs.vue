@@ -20,10 +20,12 @@
     <ContextMenu ref="ContextMenuRef" :showDelete="props.list.length > 1" @on-edit="handleEdit" @on-delete="toDelete" />
     <!--二次确认弹窗-->
     <ConfirmBox ref="ConfirmBoxRef" @on-commit="commitDelete" />
+    <ConfirmBox ref="DeleteErrorRef" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import ChangeTab from './ChangeTab.vue'
 import ContextMenu from '@/components/_components/ContextMenu/index.vue'
 import ConfirmBox from '@/components/_components/ConfirmBox/index.vue'
@@ -44,6 +46,8 @@ const props = defineProps<{
 const emit = defineEmits([ 'on-refresh', 'update:modelValue', 'on-delete' ])
 const ContextMenuRef = useTemplateRef('ContextMenuRef')
 const ChangeTabRef = useTemplateRef('ChangeTabRef')
+const { t } = useI18n()
+const DeleteErrorRef = useTemplateRef('DeleteErrorRef')
 const ConfirmBoxRef = useTemplateRef('ConfirmBoxRef')
 const tempItem = ref<TAB_ITEM>({name: '', id: ''})
 
@@ -98,11 +102,12 @@ const toDelete = (detail: ContextMenuTabTarget | null) => {
 }
 // 确认删除
 const commitDelete = async () => {
-  if (!isValidLinkId(tempItem.value.id) || props.list.length <= 1) {
-    return
-  }
-  await deleteLink(tempItem.value)
+  if (!isValidLinkId(tempItem.value.id)) return
+  const deleted = await deleteLink(tempItem.value).catch(() => false)
   onRefresh()
+  if (!deleted) {
+    DeleteErrorRef.value?.show(t('message.categoryDeleteFailed'))
+  }
 }
 
 // 分类列表因外部同步更新时及时关闭过期菜单，避免误操作其他分类

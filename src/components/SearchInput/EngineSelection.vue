@@ -1,5 +1,5 @@
 <template>
-  <ul ref="listRef" class="EngineSelection">
+  <ul ref="listRef" class="EngineSelection" @scroll.passive="emit('tabsLayoutChange')">
     <li
       v-for="item in engines"
       :key="item.id"
@@ -18,7 +18,15 @@
           :src="iconSrcMap[item.id]"
           :alt="item.name"
           draggable="false"
+          @error="handleIconError(item)"
         >
+        <span
+          v-else
+          class="engine-selection-fallback"
+          aria-hidden="true"
+        >
+          {{ getEngineFallbackLabel(item) }}
+        </span>
       </button>
     </li>
   </ul>
@@ -36,17 +44,29 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'update:modelValue': [ SearchEngine ];
+  tabsLayoutChange: [];
 }>()
 
 const listRef = ref<HTMLUListElement | null>(null)
 const iconSrcMap = ref<Record<string, string>>({})
-// 记录本组件创建的 object URL，变更/卸载时释放，避免内存泄漏
+// 记录本组件创建的 object URL，变更/卸载时释放，避免内存泄漏与异步过期覆盖
 let objectUrls: string[] = []
+let refreshToken = 0
+let disposed = false
 let resizeObserver: ResizeObserver | null = null
 
+const revokeUrls = (urls: string[]) => {
+  urls.forEach(url => URL.revokeObjectURL(url))
+}
+
 const revokeObjectUrls = () => {
-  objectUrls.forEach(url => URL.revokeObjectURL(url))
+  revokeUrls(objectUrls)
   objectUrls = []
+}
+
+const getEngineFallbackLabel = (engine: SearchEngine): string => {
+  const name = (engine.name || '').trim()
+  return name ? name.slice(0, 2) : '?'
 }
 
 // 仅调节页签栏自身横向滚动，确保当前选中页签完整可见且不移动页面或抢焦点
@@ -74,28 +94,60 @@ const syncActiveTabVisibility = () => {
   })
 }
 
-// 内置 logo 直接用导入 URL；上传/favicon 存在 IndexedDB 的走 object URL；favicon 有外链则兜底外链
-const resolveEngineIcon = async (engine: SearchEngine): Promise<string> => {
+// 内置 logo 直接用导入 URL；上传/favicon 存在 IndexedDB 的走 object URL；异常或缺失时回退可用图标或文字
+const resolveEngineIcon = async (engine: SearchEngine, createdUrls: string[]): Promise<string> => {
   if (engine.iconSource !== 'builtin' && engine.iconId) {
-    const objectUrl = await getIconObjectUrl(engine.iconId)
-    if (objectUrl) {
-      objectUrls.push(objectUrl)
-      return objectUrl
+    try {
+      const objectUrl = await getIconObjectUrl(engine.iconId)
+      if (objectUrl) {
+        createdUrls.push(objectUrl)
+        return objectUrl
+      }
+    } catch (error) {
+      console.warn('Failed to load search engine icon from IndexedDB', error)
     }
   }
   return resolveEngineLogo(engine)
 }
 
 const refreshIcons = async (list: SearchEngine[]) => {
-  revokeObjectUrls()
+  const token = ++refreshToken
+  const nextUrls: string[] = []
   const entries = await Promise.all(
-    list.map(async (engine) => [ engine.id, await resolveEngineIcon(engine) ] as const)
+    list.map(async (engine) => [ engine.id, await resolveEngineIcon(engine, nextUrls) ] as const)
   )
+  // 若组件已卸载或已有更新的刷新请求，立刻释放本次创建的 object URL，防止泄漏与过期覆盖
+  if (disposed || token !== refreshToken) {
+    revokeUrls(nextUrls)
+    return
+  }
+  const previousUrls = objectUrls
+  objectUrls = nextUrls
   iconSrcMap.value = Object.fromEntries(entries)
+  revokeUrls(previousUrls)
+}
+
+// 图片节点加载失败时先尝试回退内置或外链图标，仍不可用则切为文字缩写
+const handleIconError = (engine: SearchEngine) => {
+  const current = iconSrcMap.value[engine.id]
+  const fallback = resolveEngineLogo(engine)
+  if (fallback && fallback !== current) {
+    iconSrcMap.value = {
+      ...iconSrcMap.value,
+      [engine.id]: fallback
+    }
+    return
+  }
+  if (current) {
+    iconSrcMap.value = {
+      ...iconSrcMap.value,
+      [engine.id]: ''
+    }
+  }
 }
 
 watch(() => props.engines, (list) => {
-  refreshIcons(list ?? [])
+  void refreshIcons(list ?? [])
 }, {immediate: true, deep: true})
 
 watch(
@@ -111,12 +163,15 @@ onMounted(() => {
   if (listRef.value && typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => {
       ensureActiveTabVisible()
+      emit('tabsLayoutChange')
     })
     resizeObserver.observe(listRef.value)
   }
 })
 
 onBeforeUnmount(() => {
+  disposed = true
+  refreshToken += 1
   resizeObserver?.disconnect()
   resizeObserver = null
   revokeObjectUrls()
@@ -223,5 +278,23 @@ const chooseEngine = (item: SearchEngine) => {
   max-height: calc(100% - 16px);
   object-fit: contain;
   user-select: none;
+}
+
+.engine-selection-fallback {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: calc(100% - 12px);
+  color: #472416;
+  font-family: 'StardewValley', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

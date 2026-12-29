@@ -1,3 +1,4 @@
+import { normalizeLinkUrl } from './linkUrl'
 import type { LINK_ITEM_TYPE, TAB_ITEM } from './const/type'
 
 export interface ExportedLinkItem {
@@ -72,20 +73,8 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-const isOptionalString = (value: unknown): value is string | undefined => {
-  return value === undefined || typeof value === 'string'
-}
-
-// 校验导入链接网址必须为合法的 http/https 地址，防止空字符串或无效协议污染收藏
-export const isValidImportedLinkUrl = (url: string): boolean => {
-  const trimmed = url.trim()
-  if (!trimmed) return false
-  try {
-    const parsed = new URL(trimmed)
-    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.hostname)
-  } catch {
-    return false
-  }
+const isOptionalString = (value: unknown): value is string | undefined | null => {
+  return value == null || typeof value === 'string'
 }
 
 // 将字节数组编码为 Base64，兼容浏览器与 Node 测试环境
@@ -135,6 +124,11 @@ export const validateImportedLinkList = (rawJson: string): ValidatedImportGroup[
     throw new LinkImportError('INVALID_JSON', 'Imported link data is not valid JSON')
   }
 
+  return validateLinkGroups(parsed)
+}
+
+// 旧版本可能保存了当前导入器不接受的内容，导出和导入使用相同的字段规则。
+const validateLinkGroups = (parsed: unknown): ValidatedImportGroup[] => {
   if (!Array.isArray(parsed) || parsed.length === 0) {
     throw new LinkImportError('EMPTY_OR_NOT_ARRAY', 'Imported link data must be a non-empty array')
   }
@@ -173,7 +167,8 @@ export const validateImportedLinkList = (rawJson: string): ValidatedImportGroup[
         )
       }
 
-      if (typeof rawItem.url !== 'string' || !isValidImportedLinkUrl(rawItem.url)) {
+      const url = normalizeLinkUrl(rawItem.url)
+      if (!url) {
         throw new LinkImportError(
           'INVALID_ITEM',
           `Link item at group ${groupIndex}, index ${itemIndex} is missing a valid URL`
@@ -195,7 +190,7 @@ export const validateImportedLinkList = (rawJson: string): ValidatedImportGroup[
         )
       }
 
-      if (rawItem.type !== undefined && (typeof rawItem.type !== 'string' || !VALID_LINK_TYPES.has(rawItem.type))) {
+      if (rawItem.type != null && (typeof rawItem.type !== 'string' || !VALID_LINK_TYPES.has(rawItem.type))) {
         throw new LinkImportError(
           'INVALID_ITEM',
           `Link item at group ${groupIndex}, index ${itemIndex} has an invalid type`
@@ -203,7 +198,7 @@ export const validateImportedLinkList = (rawJson: string): ValidatedImportGroup[
       }
 
       if (
-        rawItem.iconSource !== undefined &&
+        rawItem.iconSource != null &&
         (typeof rawItem.iconSource !== 'string' || !VALID_ICON_SOURCES.has(rawItem.iconSource))
       ) {
         throw new LinkImportError(
@@ -224,22 +219,22 @@ export const validateImportedLinkList = (rawJson: string): ValidatedImportGroup[
         }
       }
 
-      const iconSource = rawItem.iconSource as LINK_ITEM_TYPE['iconSource'] | undefined
+      const iconSource = (rawItem.iconSource ?? undefined) as LINK_ITEM_TYPE['iconSource']
       const resolvedType: LINK_ITEM_TYPE['type'] =
         (rawItem.type as LINK_ITEM_TYPE['type'] | undefined) ??
         (iconSource === 'text' ? 'text' : 'img')
 
       validatedItems.push({
         name: rawItem.name.trim(),
-        url: rawItem.url.trim(),
+        url,
         logo: rawItem.logo ?? '',
         type: resolvedType,
         iconSource,
-        iconId: rawItem.iconId,
-        builtinIconKey: rawItem.builtinIconKey,
-        desc: rawItem.desc,
-        bgColor: rawItem.bgColor,
-        textColor: rawItem.textColor,
+        iconId: rawItem.iconId ?? undefined,
+        builtinIconKey: rawItem.builtinIconKey ?? undefined,
+        desc: rawItem.desc ?? undefined,
+        bgColor: rawItem.bgColor ?? undefined,
+        textColor: rawItem.textColor ?? undefined,
         iconDataUrl: trimmedDataUrl || undefined,
         iconBlob
       })
@@ -276,11 +271,13 @@ export const serializeLinkListForExport = async (
     return encodedCache.get(iconId)!
   }
 
+  // 旧版本地空分类可省略 list，导出的备份仍须包含完整列表。
+  const groups = linkList.map(group => group?.list === undefined ? { ...group, list: [] } : group)
   return Promise.all(
-    linkList.map(async (group) => ({
+    validateLinkGroups(groups).map(async (group) => ({
       name: group.name,
       list: await Promise.all(
-        (group.list || []).map(async (item) => {
+        group.list.map(async (item) => {
           const exported: ExportedLinkItem = {
             name: item.name,
             url: item.url,
@@ -315,12 +312,15 @@ export const deserializeImportedLinkList = async (
 ): Promise<TAB_ITEM[]> => {
   const validatedGroups = validateImportedLinkList(rawJson)
 
+  // 每次整份替换都分配新身份，避免旧编辑窗口按相同的位置编号修改新收藏。
+  const batchId = crypto.randomUUID()
+
   // 同批次共享同一原 iconId 的条目只写一次图标记录（缓存 Promise 避免并发重复写入）
   const restoredIconIdMap = new Map<string, Promise<string>>()
 
   return Promise.all(
     validatedGroups.map(async (group, index) => {
-      const parentId = index + 1
+      const parentId = `${batchId}-${index + 1}`
       const list: LINK_ITEM_TYPE[] = await Promise.all(
         group.list.map(async (validatedItem, secIndex) => {
           let nextIconId = validatedItem.iconId || undefined

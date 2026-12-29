@@ -2,7 +2,7 @@ import DEFAULT_LINK_LIST from '@/assets/json/link.json'
 import COMMON_LINK_LIST from '@/assets/json/commonly.json'
 import defaultWikiIcon from '@/assets/image/icon-library/artifacts/dwarf-scroll-i.png'
 import { COMMON_LINK_LIST_KEY, LINK_LIST_KEY, MAX_COMMON_NUM, MAX_CURRENT_NUM } from '@/libs/const/index.ts'
-import { readLinkStorageValue, writeLinkStorageValue } from '@/libs/db/linkRepository'
+import { readLatestLinkList, readLinkStorageValue, writeLinkStorageValue } from '@/libs/db/linkRepository'
 import {
   planLinkDragMerge,
   type LinkDragAbortReason,
@@ -76,9 +76,7 @@ const withLinkStorageLock = <T>(task: () => Promise<T>): Promise<T> => {
   return execution
 }
 
-const readCommonLinkDataRaw = async (): Promise<LINK_ITEM_TYPE[]> => {
-  return readLinkStorageValue<LINK_ITEM_TYPE[]>(COMMON_LINK_LIST_KEY, DEFAULT_COMMON_LINK_LIST)
-}
+const readLatestCommonLinks = () => readLatestLinkList(COMMON_LINK_LIST_KEY, DEFAULT_COMMON_LINK_LIST)
 
 const writeCommonLinkListDataRaw = async (data: LINK_ITEM_TYPE[]): Promise<boolean> => {
   try {
@@ -89,9 +87,7 @@ const writeCommonLinkListDataRaw = async (data: LINK_ITEM_TYPE[]): Promise<boole
   }
 }
 
-const readLinkDataRaw = async (): Promise<TAB_ITEM[]> => {
-  return readLinkStorageValue<TAB_ITEM[]>(LINK_LIST_KEY, DEFAULT_LINK_LIST as TAB_ITEM[])
-}
+const readLatestFolders = () => readLatestLinkList(LINK_LIST_KEY, DEFAULT_LINK_LIST as TAB_ITEM[])
 
 const writeLinkListDataRaw = async (data: TAB_ITEM[]): Promise<boolean> => {
   try {
@@ -112,7 +108,7 @@ export interface ApplyLinkDragResult {
 
 // 获取常用快捷链接
 export const getCommonLinkData = async (): Promise<LINK_ITEM_TYPE[]> => {
-  return readCommonLinkDataRaw()
+  return readLinkStorageValue(COMMON_LINK_LIST_KEY, DEFAULT_COMMON_LINK_LIST)
 }
 
 // 批量替换常用快捷链接数据
@@ -127,9 +123,10 @@ export const saveCommonLink = async (
 ): Promise<LinkSaveResult> => {
   return withLinkStorageLock(async () => {
     const [ latestCommonList, latestAllLinkList ] = await Promise.all([
-      readCommonLinkDataRaw(),
-      readLinkDataRaw()
+      readLatestCommonLinks(),
+      readLatestFolders()
     ])
+    if (!latestCommonList || !latestAllLinkList) return { ok: false, reason: 'storage-failed' }
     const plan = planCommonLinkMutation(
       { commonList: latestCommonList, allLinkList: latestAllLinkList },
       {
@@ -154,9 +151,10 @@ export const saveFolderLink = async (
 ): Promise<LinkSaveResult> => {
   return withLinkStorageLock(async () => {
     const [ latestAllLinkList, latestCommonList ] = await Promise.all([
-      readLinkDataRaw(),
-      readCommonLinkDataRaw()
+      readLatestFolders(),
+      readLatestCommonLinks()
     ])
+    if (!latestAllLinkList || !latestCommonList) return { ok: false, reason: 'storage-failed' }
     const plan = planFolderLinkMutation(
       { allLinkList: latestAllLinkList, commonList: latestCommonList },
       {
@@ -181,7 +179,8 @@ export const saveLinkTab = async (
   options: { mode: LinkMutationMode; targetId?: string | number }
 ): Promise<LinkSaveResult> => {
   return withLinkStorageLock(async () => {
-    const latestAllLinkList = await readLinkDataRaw()
+    const latestAllLinkList = await readLatestFolders()
+    if (!latestAllLinkList) return { ok: false, reason: 'storage-failed' }
     const plan = planLinkTabMutation(latestAllLinkList, {
       mode: options.mode,
       data,
@@ -212,7 +211,8 @@ export const setCommonLinkData = async (
 export const deleteCommonLinkData = async (data: any): Promise<boolean> => {
   return withLinkStorageLock(async () => {
     const {id} = data
-    const LIST = await readCommonLinkDataRaw()
+    const LIST = await readLatestCommonLinks()
+    if (!LIST) return false
     const index = LIST.findIndex((item: any) => item.id === id)
     if (index === -1) {
       return false
@@ -224,11 +224,14 @@ export const deleteCommonLinkData = async (data: any): Promise<boolean> => {
 
 // 获取全量快捷链接数据
 export const getLinkData = async (): Promise<TAB_ITEM[]> => {
-  return readLinkDataRaw()
+  return readLinkStorageValue(LINK_LIST_KEY, DEFAULT_LINK_LIST as TAB_ITEM[])
 }
+
+export const getLinkDataForExport = () => withLinkStorageLock(readLatestFolders)
 
 // 批量替换全量快捷链接数据
 export const replaceLinkListData = async (data: TAB_ITEM[]): Promise<boolean> => {
+  if (!data.length) return false
   return withLinkStorageLock(() => writeLinkListDataRaw(data))
 }
 
@@ -257,7 +260,8 @@ export const setLinkData = async (
 export const deleteLink = async (data: any): Promise<boolean> => {
   return withLinkStorageLock(async () => {
     const {id, parentId} = data
-    const LIST = await readLinkDataRaw()
+    const LIST = await readLatestFolders()
+    if (!LIST) return false
     if (parentId) {
       // 子级更新
       const parentIndex = LIST.findIndex((item: any) => item.id === parentId)
@@ -274,7 +278,8 @@ export const deleteLink = async (data: any): Promise<boolean> => {
       }
       parent.list.splice(current, 1)
     } else {
-      // tab更新
+      // 两个窗口可能先后确认删除不同分类，必须在写锁内重新检查。
+      if (LIST.length <= 1) return false
       const index = LIST.findIndex((item: any) => item.id === id)
       if (index === -1) {
         return false
@@ -289,7 +294,8 @@ export const deleteLink = async (data: any): Promise<boolean> => {
 export const updateCurrentTabLinkList = async (data: any): Promise<boolean> => {
   return withLinkStorageLock(async () => {
     const {id, linkList} = data
-    const LIST = await readLinkDataRaw()
+    const LIST = await readLatestFolders()
+    if (!LIST) return false
     const index = LIST.findIndex((item: any) => item.id === id)
     if (index === -1) {
       return false
@@ -308,10 +314,13 @@ export const applyLinkDragOperation = async (
     const needsLinks = intent.fromType === 'current' || intent.toType === 'current'
 
     const [latestCommonList, latestAllLinkList] = await Promise.all([
-      needsCommon ? readCommonLinkDataRaw() : Promise.resolve<LINK_ITEM_TYPE[]>([]),
-      needsLinks ? readLinkDataRaw() : Promise.resolve<TAB_ITEM[]>([])
+      needsCommon ? readLatestCommonLinks() : Promise.resolve<LINK_ITEM_TYPE[]>([]),
+      needsLinks ? readLatestFolders() : Promise.resolve<TAB_ITEM[]>([])
     ])
 
+    if (!latestCommonList || !latestAllLinkList) {
+      return { applied: false, status: 'abort', reason: 'write-failed', writeCommon: false, writeLinks: false }
+    }
     const plan = planLinkDragMerge(
       {
         commonList: latestCommonList,

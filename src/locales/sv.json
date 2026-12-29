@@ -46,6 +46,13 @@
     "importEmpty": "Import misslyckades: säkerhetskopian innehåller inga giltiga mappar. Dina befintliga genvägar behölls.",
     "importInvalidData": "Import misslyckades: säkerhetskopian innehåller ogiltig mapp- eller länkdata. Dina befintliga genvägar behölls.",
     "importReadFailed": "Import misslyckades: kunde inte läsa den valda filen. Dina befintliga genvägar behölls.",
+    "invalidLinkUrl": "Ange en giltig domän eller HTTP(S)-adress.",
+    "categoryDeleteFailed": "Mappen togs inte bort. Behåll minst en mapp. Uppdatera och försök igen.",
+    "exportInvalidData": "Exporten misslyckades. Kontrollera mappnamn, webbplatsnamn och adresser. Bokmärkena är oförändrade.",
+    "exportUnavailable": "Det gick inte att läsa de senaste bokmärkena. Kontrollera att det finns en mapp och försök igen.",
+    "settingsSaveFailed": "Inställningarna sparades inte. Försök igen.",
+    "linkDeleteFailed": "Bokmärket togs inte bort. Uppdatera sidan och försök igen.",
+    "iconAccessFailed": "Det gick inte att läsa eller spara ikonen. Försök igen.",
     "saveFailed": "Det gick inte att spara. Dina ändringar har behållits, försök igen.",
     "editTargetChanged": "Genvägen har tagits bort eller flyttats i en annan flik och sparades inte.",
     "categoryTargetChanged": "Mappen har tagits bort i en annan flik och sparades inte."

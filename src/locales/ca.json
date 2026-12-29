@@ -46,6 +46,13 @@
     "importEmpty": "Error d'importació: la còpia no conté cap carpeta vàlida. S'han conservat les dreceres actuals.",
     "importInvalidData": "Error d'importació: la còpia conté dades de carpeta o drecera no vàlides. S'han conservat les dreceres actuals.",
     "importReadFailed": "Error d'importació: no s'ha pogut llegir el fitxer seleccionat. S'han conservat les dreceres actuals.",
+    "invalidLinkUrl": "Introdueix un domini o un URL HTTP(S) vàlid.",
+    "categoryDeleteFailed": "No s’ha suprimit la carpeta. Conserva almenys una carpeta. Actualitza i torna-ho a provar.",
+    "exportInvalidData": "No s’han pogut exportar els marcadors. Revisa els noms de les carpetes i els llocs i els URL. Els marcadors no han canviat.",
+    "exportUnavailable": "No s’han pogut llegir els marcadors actuals. Comprova que hi hagi una carpeta i torna-ho a provar.",
+    "settingsSaveFailed": "No s’ha desat la configuració. Torna-ho a provar.",
+    "linkDeleteFailed": "No s’ha suprimit l’adreça d’interès. Actualitza la pàgina i torna-ho a provar.",
+    "iconAccessFailed": "No s’ha pogut llegir o desar la icona. Torna-ho a provar.",
     "saveFailed": "No s’ha pogut desar. S’han conservat els canvis; torna-ho a provar.",
     "editTargetChanged": "Aquest accés directe s’ha eliminat o mogut en una altra pestanya i no s’ha desat.",
     "categoryTargetChanged": "Aquesta carpeta s’ha eliminat en una altra pestanya i no s’ha desat."

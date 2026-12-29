@@ -8,7 +8,7 @@ import ts from 'typescript'
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 // 将源码中无浏览器依赖的 TypeScript 模块转译为内存 ESM 模块供单测加载
-const loadTsModule = async (relativePath, replacements = []) => {
+const tsModuleUrl = (relativePath, replacements = []) => {
   let source = readFileSync(path.join(rootDir, relativePath), 'utf8')
   for (const [pattern, replacement] of replacements) {
     source = source.replace(pattern, replacement)
@@ -19,8 +19,9 @@ const loadTsModule = async (relativePath, replacements = []) => {
       target: ts.ScriptTarget.ES2022,
     },
   }).outputText
-  return import(`data:text/javascript;base64,${Buffer.from(transpiled).toString('base64')}`)
+  return `data:text/javascript;base64,${Buffer.from(transpiled).toString('base64')}`
 }
+const loadTsModule = async (...args) => import(tsModuleUrl(...args))
 
 const daylightUrl = (() => {
   const source = readFileSync(path.join(rootDir, 'src/libs/daylight.ts'), 'utf8')
@@ -52,7 +53,9 @@ const settingsMerge = await loadTsModule('src/libs/systemSettingsMerge.ts', [
   ['./scene', sceneUrl],
 ])
 const migrationRules = await loadTsModule('src/libs/db/migrationRules.ts')
-const linkTransfer = await loadTsModule('src/libs/linkTransfer.ts')
+const linkUrlModule = tsModuleUrl('src/libs/linkUrl.ts')
+const { normalizeLinkUrl } = await import(linkUrlModule)
+const linkTransfer = await loadTsModule('src/libs/linkTransfer.ts', [['./linkUrl', linkUrlModule]])
 const linkDragMerge = await loadTsModule('src/libs/linkDragMerge.ts')
 const linkDragMergeUrl = (() => {
   const source = readFileSync(path.join(rootDir, 'src/libs/linkDragMerge.ts'), 'utf8')
@@ -66,7 +69,8 @@ const linkMutation = await loadTsModule('src/libs/linkMutation.ts', [
 ])
 const weatherRefresh = await loadTsModule('src/libs/weatherRefresh.ts')
 const idleMotion = await loadTsModule('src/libs/idleMotion.ts')
-const storageModule = await loadTsModule('src/libs/storage.ts')
+const storageModuleUrl = tsModuleUrl('src/libs/storage.ts')
+const storageModule = await import(storageModuleUrl)
 
 const defaultSettings = {
   language: 'zh-CN',
@@ -314,6 +318,99 @@ describe('abnormal migration protection rules', () => {
 })
 
 describe('shortcut export and import with uploaded icons', () => {
+  it('exports a legacy empty folder without weakening validation of incoming backups', async () => {
+    const legacy = [{ id: 1, name: 'Legacy' }]
+    const backup = await linkTransfer.serializeLinkListForExport(legacy, {})
+    assert.deepEqual(backup, [{ name: 'Legacy', list: [] }])
+    assert.equal('list' in legacy[0], false)
+    assert.deepEqual(linkTransfer.validateImportedLinkList(JSON.stringify(backup)), backup)
+    assert.throws(() => linkTransfer.validateImportedLinkList(JSON.stringify(legacy)),
+      error => error.code === 'INVALID_GROUP')
+    for (const list of [null, false, {}, '']) {
+      await assert.rejects(linkTransfer.serializeLinkListForExport([{ ...legacy[0], list }], {}),
+        error => error.code === 'INVALID_GROUP')
+    }
+  })
+
+  it('normalizes bare domains without converting paths, unsupported schemes or emails into URLs', () => {
+    for (const url of ['example.com', 'm.example.org:8080/path?q=1#part', '例子.测试/路径']) {
+      assert.equal(normalizeLinkUrl(' ' + url + ' '), 'https://' + url)
+    }
+    for (const url of ['http://localhost:8080', 'https://example.org/a?b=c', 'https://[::1]/']) {
+      assert.equal(normalizeLinkUrl(url), url)
+    }
+    for (const url of [null, 1, '', '   ', 'test', '/example.org', '//example.org', 'user@example.org',
+      'chrome://extensions/', 'javascript:alert(1)', 'data:text/plain,x', 'file:///tmp/a', 'ftp://a.com',
+      'http:///foo', 'https://...', 'example..org', 'example.org:99999', 'example.org:abc', '-bad.example', '42']) {
+      assert.equal(normalizeLinkUrl(url), null, String(url))
+    }
+  })
+
+  it('round-trips legacy domains and null optional fields without accepting malformed entries', async () => {
+    const group = [{ name: ' Folder ', list: [{ name: ' Site ', url: 'example.com', desc: null, logo: null, iconSource: null }] }]
+    const [restored] = await linkTransfer.deserializeImportedLinkList(JSON.stringify(group), {})
+    assert.equal(restored.list[0].url, 'https://example.com')
+    assert.equal(restored.list[0].desc, undefined)
+    assert.equal(restored.list[0].name, 'Site')
+    assert.equal(restored.name, 'Folder')
+    const backup = await linkTransfer.serializeLinkListForExport(group, {})
+    assert.equal(backup[0].list[0].url, 'https://example.com')
+    const [copy] = await linkTransfer.deserializeImportedLinkList(JSON.stringify(backup), {})
+    assert.equal(copy.list[0].url, restored.list[0].url)
+    for (const invalid of [{ url: null }, { name: '  ' }, { desc: 42 }, { url: 'chrome://newtab' }]) {
+      const list = [...group[0].list, { ...group[0].list[0], ...invalid }]
+      await assert.rejects(linkTransfer.serializeLinkListForExport([{ name: 'ok', list }], {}),
+        e => e.code === 'INVALID_ITEM')
+      assert.throws(() => linkTransfer.validateImportedLinkList(JSON.stringify([{ name: 'ok', list }])),
+        e => e.code === 'INVALID_ITEM')
+    }
+  })
+
+  it('rejects stale edits to links and folders after a replacement import reuses the same positions', async () => {
+    const restore = name => linkTransfer.deserializeImportedLinkList(JSON.stringify([
+      { name, list: [{ name, url: name + '.example.org' }] }
+    ]), {})
+    const [old] = await restore('orchard')
+    const [next] = await restore('harbor')
+    assert.notEqual(old.id, next.id)
+    assert.notEqual(old.list[0].id, next.list[0].id)
+    const edit = linkMutation.planFolderLinkMutation({ allLinkList: [next] }, {
+      mode: 'edit', tabId: old.id, targetId: old.list[0].id, data: old.list[0]
+    }, { maxCurrentNum: 24 })
+    assert.equal(edit.status, 'abort')
+    assert.equal(linkMutation.planLinkTabMutation([next], { mode: 'edit', data: old }).status, 'abort')
+    assert.equal(next.list[0].name, 'harbor')
+  })
+
+  it('serializes concurrent folder deletions and refuses to remove the only remaining folder', async () => {
+    const moduleUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
+    const repository = moduleUrl(`
+      let folders = [{ id: 1, list: [] }, { id: 2, list: [] }]
+      export const readLatestLinkList = async () => structuredClone(folders)
+      export const readLinkStorageValue = readLatestLinkList
+      export const writeLinkStorageValue = async (_, data) => {
+        await new Promise(resolve => setImmediate(resolve))
+        folders = data
+        return true
+      }
+    `)
+    const constants = moduleUrl(`
+      export const LINK_LIST_KEY = 'LINK_LIST', COMMON_LINK_LIST_KEY = 'COMMON_LINK_LIST'
+      export const MAX_CURRENT_NUM = 24, MAX_COMMON_NUM = 11
+    `)
+    const links = await loadTsModule('src/libs/index.ts', [
+      [/from '@\/assets\/[^']+'/g, "from '" + moduleUrl('export default []') + "'"],
+      ['@/libs/const/index.ts', constants],
+      ['@/libs/db/linkRepository', repository],
+      ['@/libs/linkDragMerge', linkDragMergeUrl],
+      ['@/libs/linkMutation', tsModuleUrl('src/libs/linkMutation.ts', [['./linkDragMerge', linkDragMergeUrl]])],
+    ])
+    const results = await Promise.all([links.deleteLink({ id: 1 }), links.deleteLink({ id: 2 })])
+    assert.deepEqual(results, [true, false])
+    assert.equal(await links.replaceLinkListData([]), false)
+    assert.deepEqual(await links.getLinkData(), [{ id: 2, list: [] }])
+  })
+
   it('exports uploaded iconId and dataUrl and restores icon blobs on import without storing dataUrl in link list', async () => {
     const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4])
     const sourceBlobs = new Map([
@@ -471,7 +568,8 @@ describe('shortcut export and import with uploaded icons', () => {
       JSON.stringify([{ name: '待整理', list: [] }]),
       adapter
     )
-    assert.deepEqual(emptyFolder, [{ id: 1, name: '待整理', list: [] }])
+    assert.ok(emptyFolder[0].id)
+    assert.deepEqual(emptyFolder, [{ id: emptyFolder[0].id, name: '待整理', list: [] }])
 
     const legacyMinimal = await linkTransfer.deserializeImportedLinkList(
       JSON.stringify([
@@ -483,8 +581,8 @@ describe('shortcut export and import with uploaded icons', () => {
       adapter
     )
     assert.equal(legacyMinimal.length, 1)
-    assert.equal(legacyMinimal[0].list[0].id, '1-1')
-    assert.equal(legacyMinimal[0].list[0].parentId, 1)
+    assert.ok(legacyMinimal[0].list[0].id)
+    assert.equal(legacyMinimal[0].list[0].parentId, legacyMinimal[0].id)
     assert.equal(legacyMinimal[0].list[0].type, 'img')
     assert.equal(legacyMinimal[0].list[0].logo, '')
   })
@@ -1012,7 +1110,7 @@ describe('cross-tab link edit conflict protection and save failure feedback', ()
   })
 
   it('propagates localStorage errors and chrome.runtime.lastError rejections from setStorage', async () => {
-    const { setStorage } = storageModule.useStorage()
+    const { getStorage, setStorage } = storageModule.useStorage()
     const origChrome = globalThis.chrome
     const origLocalStorage = globalThis.localStorage
 
@@ -1040,6 +1138,8 @@ describe('cross-tab link edit conflict protection and save failure feedback', ()
         },
       }
       await assert.rejects(() => setStorage('TEST_KEY', { a: 1 }), /QUOTA_BYTES quota exceeded/)
+
+      await assert.rejects(() => getStorage('LINK_STORAGE_FALLBACK', { strict: true }), /QUOTA_BYTES/)
 
       // 3. chrome.storage.local.set 正常回调时 resolve
       globalThis.chrome.runtime.lastError = undefined
@@ -1263,6 +1363,30 @@ describe('midnight weather refresh and idle motion rules', () => {
     )
   })
 
+  it('only notifies link subscribers for global true or literal true on the subscribed key', () => {
+    const original = globalThis.chrome
+    let notify
+    try {
+      globalThis.chrome = { storage: { onChanged: {
+        addListener: fn => { notify = fn },
+        removeListener: fn => { assert.equal(fn, notify) },
+      } } }
+      let calls = 0
+      const unsubscribe = storageModule.useStorage().onStorageChange('LINK_LIST', () => calls++)
+      const signal = newValue => notify({ LINK_STORAGE_FALLBACK: { newValue } }, 'local')
+      for (const value of ['false', 'true', 1, {}, [], null, false]) signal({ LINK_LIST: value })
+      signal({ COMMON_LINK_LIST: true })
+      assert.equal(calls, 0)
+      signal(true)
+      signal({ LINK_LIST: true })
+      assert.equal(calls, 2)
+      unsubscribe()
+    } finally {
+      if (original === undefined) delete globalThis.chrome
+      else globalThis.chrome = original
+    }
+  })
+
   it('isolates per-key fallback flags and rolls back partial fallback writes when flag persistence fails', async () => {
     const dbStore = new Map()
     const storageStore = new Map()
@@ -1274,7 +1398,8 @@ describe('midnight weather refresh and idle motion rules', () => {
       `export const COMMON_LINK_LIST_KEY = 'COMMON_LINK_LIST'; export const LINK_LIST_KEY = 'LINK_LIST';`
     ).toString('base64')}`
     const mockStorageUrl = `data:text/javascript;base64,${Buffer.from(
-      `export const useStorage = () => ({
+      `export { isFallbackEnabledForKey } from '${storageModuleUrl}';
+      export const useStorage = () => ({
         getStorage: async (k) => globalThis.__testRepoState.storageStore.has(k) ? JSON.parse(globalThis.__testRepoState.storageStore.get(k)) : null,
         setStorage: async (k, v) => {
           if (globalThis.__testRepoState.failStorageSetKeys.has(k)) throw new Error('storage fail ' + k);
@@ -1284,7 +1409,10 @@ describe('midnight weather refresh and idle motion rules', () => {
       });`
     ).toString('base64')}`
     const mockDbUrl = `data:text/javascript;base64,${Buffer.from(
-      `export const getDbValue = async (k) => globalThis.__testRepoState.dbStore.get(k);
+      `export const getDbValue = async (k) => {
+         if (globalThis.__testRepoState.failRead === k) throw new Error('temporary read failure');
+         return structuredClone(globalThis.__testRepoState.dbStore.get(k));
+       };
        export const setDbValue = async (k, v) => {
          if (globalThis.__testRepoState.failDbPutKeys.has(k)) throw new Error('db fail ' + k);
          globalThis.__testRepoState.dbStore.set(k, v);
@@ -1303,11 +1431,40 @@ describe('midnight weather refresh and idle motion rules', () => {
         ['./migration', mockMigrationUrl],
       ])
 
+      // 全局回退仅写入一栏时，另一栏需区分未初始化、主库已有值和读取失败。
+      storageStore.set('LINK_STORAGE_FALLBACK', 'true')
+      storageStore.set('LINK_LIST', JSON.stringify(['legacy']))
+      assert.deepEqual(await repo.readLatestLinkList('LINK_LIST', []), ['legacy'])
+      assert.deepEqual(await repo.readLatestLinkList('COMMON_LINK_LIST', ['default']), ['default'])
+      dbStore.set('COMMON_LINK_LIST', ['primary'])
+      assert.deepEqual(await repo.readLatestLinkList('COMMON_LINK_LIST', []), ['primary'])
+      globalThis.__testRepoState.failRead = 'COMMON_LINK_LIST'
+      assert.equal(await repo.readLatestLinkList('COMMON_LINK_LIST', ['default']), null)
+      globalThis.__testRepoState.failRead = null
+      storageStore.set('LINK_STORAGE_FALLBACK', JSON.stringify({ COMMON_LINK_LIST: true }))
+      assert.equal(await repo.readLatestLinkList('COMMON_LINK_LIST', []), null)
+      storageStore.set('LINK_STORAGE_FALLBACK', 'true')
+      storageStore.set('COMMON_LINK_LIST', '{}')
+      assert.equal(await repo.readLatestLinkList('COMMON_LINK_LIST', []), null)
+      storageStore.clear()
+
       // 初始：IDB 与镜像均有 LINK_LIST=[A,B,C] 与 COMMON_LINK_LIST=[X,Y,Z]
       dbStore.set('LINK_LIST', ['A', 'B', 'C'])
       storageStore.set('LINK_LIST', JSON.stringify(['A', 'B', 'C']))
       dbStore.set('COMMON_LINK_LIST', ['X', 'Y', 'Z'])
       storageStore.set('COMMON_LINK_LIST', JSON.stringify(['X', 'Y', 'Z']))
+
+      // 镜像落后一条后主库读取异常，展示仍可用，下一笔修改不能以旧副本为基准。
+      dbStore.set('LINK_LIST', ['A', 'B', 'C', 'D'])
+      storageStore.set('LINK_STORAGE_FALLBACK', JSON.stringify({ LINK_LIST: 'false' }))
+      assert.deepEqual(await repo.readLinkStorageValue('LINK_LIST', []), ['A', 'B', 'C', 'D'])
+      globalThis.__testRepoState.failRead = 'LINK_LIST'
+      assert.equal(await repo.readLatestLinkList('LINK_LIST', []), null)
+      assert.deepEqual(await repo.readLinkStorageValue('LINK_LIST', []), ['A', 'B', 'C'])
+      globalThis.__testRepoState.failRead = null
+      assert.deepEqual(await repo.readLatestLinkList('LINK_LIST', []), ['A', 'B', 'C', 'D'])
+      storageStore.delete('LINK_STORAGE_FALLBACK')
+      dbStore.set('LINK_LIST', ['A', 'B', 'C'])
 
       // 1. COMMON_LINK_LIST 主存储写入成功但镜像失败：必须返回 true 且刷新读 IDB 仍得最新 [X,Y,Z,W]
       failStorageSetKeys.add('COMMON_LINK_LIST')
@@ -1317,6 +1474,7 @@ describe('midnight weather refresh and idle motion rules', () => {
 
       // 2. 主库暂时未完成迁移（!migrated）且 LINK_STORAGE_FALLBACK 写入失败：不得假成功，必须回滚备用内容并保持原数据
       globalThis.__testRepoState.migratedState = false
+      assert.equal(await repo.readLatestLinkList('LINK_LIST', []), null)
       failStorageSetKeys.add('LINK_STORAGE_FALLBACK')
       assert.equal(await repo.writeLinkStorageValue('LINK_LIST', ['A', 'B', 'C', 'D']), false)
       assert.deepEqual(JSON.parse(storageStore.get('LINK_LIST')), ['A', 'B', 'C'])
@@ -1342,8 +1500,128 @@ describe('midnight weather refresh and idle motion rules', () => {
       failStorageSetKeys.add('LINK_STORAGE_FALLBACK')
       assert.equal(await repo.writeLinkStorageValue('LINK_LIST', ['A', 'B', 'C', 'D', 'E']), true)
       assert.deepEqual(await repo.readLinkStorageValue('LINK_LIST', []), ['A', 'B', 'C', 'D', 'E'])
+      assert.deepEqual(await repo.readLatestLinkList('LINK_LIST', []), ['A', 'B', 'C', 'D', 'E'])
     } finally {
       delete globalThis.__testRepoState
     }
+  })
+})
+
+describe('v2.5.0 QA-754 eight-item regression guards (settings lock, feedback, Esc, battery, icons, layout)', () => {
+  it('propagates strict read errors from useStorage for both localStorage and extension storage', async () => {
+    const prevLocalStorage = globalThis.localStorage
+    const prevChrome = globalThis.chrome
+    try {
+      delete globalThis.chrome
+      globalThis.localStorage = {
+        getItem: () => { throw new Error('localStorage read blocked') },
+        setItem: () => {},
+        removeItem: () => {},
+      }
+      const { getStorage } = storageModule.useStorage()
+      assert.equal(await getStorage('SYSTEM_SETTING'), null)
+      await assert.rejects(() => getStorage('SYSTEM_SETTING', { strict: true }), /localStorage read blocked/)
+
+      globalThis.localStorage = {
+        getItem: () => '{broken-json',
+        setItem: () => {},
+        removeItem: () => {},
+      }
+      assert.equal(await getStorage('SYSTEM_SETTING'), null)
+      await assert.rejects(() => getStorage('SYSTEM_SETTING', { strict: true }))
+
+      globalThis.chrome = {
+        runtime: { lastError: { message: 'extension read failed' } },
+        storage: {
+          local: {
+            get: (_keys, cb) => cb({}),
+            set: (_v, cb) => cb(),
+            remove: (_k, cb) => cb(),
+          },
+        },
+      }
+      assert.equal(await getStorage('SYSTEM_SETTING'), undefined)
+      await assert.rejects(() => getStorage('SYSTEM_SETTING', { strict: true }), /extension read failed/)
+    } finally {
+      if (prevLocalStorage === undefined) delete globalThis.localStorage
+      else globalThis.localStorage = prevLocalStorage
+      if (prevChrome === undefined) delete globalThis.chrome
+      else globalThis.chrome = prevChrome
+    }
+  })
+
+  it('ships settingsSaveFailed, linkDeleteFailed and iconAccessFailed across all 14 locales', () => {
+    const locales = ['ca', 'en', 'es', 'fr', 'ja', 'ko', 'pl', 'pt', 'ru', 'sv', 'th', 'tr', 'zh-CN', 'zh-TW']
+    for (const lang of locales) {
+      const data = JSON.parse(readFileSync(path.join(rootDir, `src/locales/${lang}.json`), 'utf8'))
+      for (const key of ['settingsSaveFailed', 'linkDeleteFailed', 'iconAccessFailed']) {
+        assert.equal(typeof data.message?.[key], 'string', `${lang} missing message.${key}`)
+        assert.ok(data.message[key].trim().length > 0, `${lang} empty message.${key}`)
+      }
+    }
+  })
+
+  it('wires settings lock/rollback, delete notices, Esc layering, battery unmount guard, and icon memory-preview-on-submit', () => {
+    const settingsTs = readFileSync(path.join(rootDir, 'src/hooks/useSystemSettings.ts'), 'utf8')
+    const appVue = readFileSync(path.join(rootDir, 'src/App.vue'), 'utf8')
+    const scenePanelVue = readFileSync(path.join(rootDir, 'src/components/InfoBoard/ScenePanel.vue'), 'utf8')
+    const batteryVue = readFileSync(path.join(rootDir, 'src/components/Battery/index.vue'), 'utf8')
+    const navVue = readFileSync(path.join(rootDir, 'src/components/Navigation/index.vue'), 'utf8')
+    const linkBoxVue = readFileSync(path.join(rootDir, 'src/components/LinkBox/index.vue'), 'utf8')
+    const tabsVue = readFileSync(path.join(rootDir, 'src/components/LinkBox/Tabs.vue'), 'utf8')
+    const fileOperateVue = readFileSync(path.join(rootDir, 'src/components/LinkBox/FileOperate.vue'), 'utf8')
+    const linkIconVue = readFileSync(path.join(rootDir, 'src/components/_common/LinkIcon/index.vue'), 'utf8')
+    const engineSelectionVue = readFileSync(path.join(rootDir, 'src/components/SearchInput/EngineSelection.vue'), 'utf8')
+    const pixelDialogVue = readFileSync(path.join(rootDir, 'src/components/_components/PixelIconDialog/index.vue'), 'utf8')
+    const changeLinkVue = readFileSync(path.join(rootDir, 'src/components/_components/ChangeLink/index.vue'), 'utf8')
+    const engineManagerVue = readFileSync(path.join(rootDir, 'src/components/SearchInput/EngineManager.vue'), 'utf8')
+    const dbIndexTs = readFileSync(path.join(rootDir, 'src/libs/db/index.ts'), 'utf8')
+
+    // 1. 跨窗设置锁、严格读合并与失败回滚
+    assert.match(settingsTs, /navigator\.locks\.request\('stardew-tab-system-settings'/)
+    assert.match(settingsTs, /getStorage<Partial<SYSTEM_SETTING>>\(SYSTEM_SETTING_KEY,\s*\{\s*strict:\s*true\s*\}\)/)
+    assert.match(appVue, /settingsWriteErrors/)
+    assert.match(appVue, /t\('message\.settingsSaveFailed'\)/)
+    assert.match(appVue, /t\('message\.saveFailed'\)/)
+
+    // 2. 删除失败反馈、Esc 不穿透、电量异步卸载保护、FileOperate 提示朝左
+    assert.match(navVue, /t\('message\.linkDeleteFailed'\)/)
+    assert.match(linkBoxVue, /\$t\('message\.linkDeleteFailed'\)/)
+    assert.match(tabsVue, /t\('message\.categoryDeleteFailed'\)/)
+    assert.match(scenePanelVue, /document\.querySelector\('\.stardew-dialog-mask, \[data-scene-panel\]\[inert\]'\)/)
+    assert.match(batteryVue, /if \(disposed\) return/)
+    assert.match(fileOperateVue, /placement="bottom-end"/)
+
+    // 3. 图标读写异常捕获与回退、统一内存预览提交落库（PixelIconDialog 不直接写库，取消/关闭释放预览）
+    assert.match(linkIconVue, /previewSrc\?: string/)
+    assert.match(linkIconVue, /catch \(error\)/)
+    assert.match(linkIconVue, /showTextFallback/)
+    assert.match(engineSelectionVue, /catch \(error\)/)
+    assert.match(engineSelectionVue, /engine-selection-fallback/)
+    assert.match(engineSelectionVue, /token !== refreshToken/)
+    assert.equal(pixelDialogVue.includes('saveIconBlob'), false)
+    assert.match(pixelDialogVue, /emit\('apply',\s*\{blob: currentBlob\.value\}\)/)
+    assert.match(pixelDialogVue, /renderToken \+= 1/)
+    assert.match(changeLinkVue, /pendingUploadBlob/)
+    assert.match(changeLinkVue, /t\('message\.iconAccessFailed'\)/)
+    assert.match(changeLinkVue, /deleteIconBlob\(newlySavedIconId\)/)
+    assert.match(changeLinkVue, /:close-on-mask="!isSaving"/)
+    assert.match(changeLinkVue, /handleDialogVisibleChange/)
+    assert.match(changeLinkVue, /const saveSessionToken = dialogSessionToken/)
+    assert.match(changeLinkVue, /const targetType = sessionTargetType\.value/)
+    assert.match(changeLinkVue, /const targetId = sessionTargetId\.value/)
+    assert.match(changeLinkVue, /const tabId = sessionTabId\.value/)
+    assert.equal(changeLinkVue.includes('targetType: sessionTargetType.value'), false)
+    assert.equal(changeLinkVue.includes('targetId: sessionTargetId.value'), false)
+    assert.equal(changeLinkVue.includes('tabId: sessionTabId.value'), false)
+    assert.match(engineManagerVue, /pendingUploadBlob/)
+    assert.match(engineManagerVue, /\$t\('message\.iconAccessFailed'\)/)
+    assert.match(engineManagerVue, /deleteIconBlob\(newlySavedIconId\)/)
+    assert.match(engineManagerVue, /:close-on-mask="!isSaving"/)
+    assert.match(engineManagerVue, /handleDialogVisibleChange/)
+    assert.match(engineManagerVue, /const saveSessionToken = formSessionToken/)
+    assert.match(engineManagerVue, /const targetEditingId = editingId\.value/)
+    assert.equal(engineManagerVue.includes('if (editingId.value)'), false)
+    assert.match(dbIndexTs, /db\.onclose = \(\) =>/)
   })
 })

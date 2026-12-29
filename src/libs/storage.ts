@@ -2,6 +2,13 @@
 type StorageArea = typeof chrome.storage.local
 declare var browser: typeof chrome
 
+// 旧版使用全局 true，新版仅按栏接受布尔 true，读写和跨页通知必须共用同一规则。
+export const isFallbackEnabledForKey = (raw: unknown, key: string): boolean => {
+  if (raw === true) return true
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false
+  return (raw as Record<string, unknown>)[key] === true
+}
+
 const getRuntimeLastError = (): { message?: string } | null => {
   try {
     if (typeof chrome !== 'undefined' && chrome.runtime?.lastError) {
@@ -29,22 +36,31 @@ const getExtensionStorageArea = (): StorageArea | null => {
 }
 
 export const useStorage = () => {
-  const getStorage = <T = any>(key: string): Promise<T | undefined> => {
+  const getStorage = <T = any>(key: string, options?: { strict?: boolean }): Promise<T | undefined> => {
     const extensionArea = getExtensionStorageArea()
     if (extensionArea) {
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
         let settled = false
         const finish = (value: T | undefined) => {
           if (settled) return
           settled = true
           resolve(value)
         }
+        const fail = (error: unknown) => {
+          if (settled) return
+          settled = true
+          if (options?.strict) {
+            reject(error)
+          } else {
+            console.warn(`Failed to read ${ key } from extension storage`, error)
+            resolve(undefined)
+          }
+        }
         try {
           const maybePromise = extensionArea.get([ key ], (result) => {
             const lastError = getRuntimeLastError()
             if (lastError) {
-              console.warn(`Failed to read ${ key } from extension storage`, lastError)
-              finish(undefined)
+              fail(new Error(lastError.message || 'Storage read failed'))
               return
             }
             finish((result?.[key] ?? undefined) as T | undefined)
@@ -57,15 +73,11 @@ export const useStorage = () => {
                   finish((result[key] ?? undefined) as T | undefined)
                 }
               },
-              (error) => {
-                console.warn(`Failed to read ${ key } from extension storage`, error)
-                finish(undefined)
-              }
+              fail
             )
           }
         } catch (error) {
-          console.warn(`Failed to read ${ key } from extension storage`, error)
-          finish(undefined)
+          fail(error)
         }
       })
     }
@@ -73,7 +85,8 @@ export const useStorage = () => {
     try {
       const item = localStorage.getItem(key)
       return Promise.resolve((item !== null ? JSON.parse(item) : null) as T)
-    } catch {
+    } catch (error) {
+      if (options?.strict) return Promise.reject(error)
       return Promise.resolve(null as unknown as T)
     }
   }
@@ -175,14 +188,6 @@ export const useStorage = () => {
     key: string,
     listener: (newValue: T | undefined) => void
   ): (() => void) => {
-    const isFallbackSwitchForKey = (value: unknown): boolean => {
-      if (value === true) return true
-      if (value && typeof value === 'object' && !Array.isArray(value)) {
-        return Boolean((value as Record<string, unknown>)[key])
-      }
-      return false
-    }
-
     try {
       const extensionStorage =
         typeof chrome !== 'undefined' && chrome.storage?.onChanged
@@ -206,7 +211,7 @@ export const useStorage = () => {
           if (
             key !== 'LINK_STORAGE_FALLBACK' &&
             'LINK_STORAGE_FALLBACK' in changes &&
-            isFallbackSwitchForKey(changes.LINK_STORAGE_FALLBACK?.newValue)
+            isFallbackEnabledForKey(changes.LINK_STORAGE_FALLBACK?.newValue, key)
           ) {
             listener(undefined)
           }
@@ -224,7 +229,7 @@ export const useStorage = () => {
         if (event.key === 'LINK_STORAGE_FALLBACK' && key !== 'LINK_STORAGE_FALLBACK') {
           if (event.newValue !== null) {
             try {
-              if (isFallbackSwitchForKey(JSON.parse(event.newValue))) {
+              if (isFallbackEnabledForKey(JSON.parse(event.newValue), key)) {
                 listener(undefined)
               }
             } catch {

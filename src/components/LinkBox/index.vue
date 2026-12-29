@@ -501,6 +501,12 @@ const openEdit = (detail: ContextMenuLinkTarget | null) => {
     tabId: detail.type === 'current' ? detail.tabId : undefined
   })
 }
+const removeLink = async (item: LINK_ITEM_TYPE, common: boolean) => {
+  const remove = common ? deleteCommonLinkData : deleteLink
+  const deleted = await remove(item).catch(() => false)
+  if (!deleted) ErrorNoticeRef.value?.show($t('message.linkDeleteFailed'))
+}
+
 // 删除链接
 const openDelete = async (detail: ContextMenuLinkTarget | null) => {
   activeContextMenuTarget = null
@@ -512,13 +518,10 @@ const openDelete = async (detail: ContextMenuLinkTarget | null) => {
   if (!target) {
     return
   }
-  if (detail.type === 'common') {
-    await deleteCommonLinkData(target)
-    await initCommonLinkList()
-  } else {
-    await deleteLink(target)
-    await initAllLinkList()
-  }
+  const common = detail.type === 'common'
+  await removeLink(target, common)
+  if (common) await initCommonLinkList()
+  else await initAllLinkList()
 }
 // 垃圾桶删除
 const trashDelete = async () => {
@@ -528,11 +531,7 @@ const trashDelete = async () => {
   const temp = JSON.parse(JSON.stringify(draggleItem.value))
   draggleItem.value = null // 删除时，兼容chrome.storage.local异步问题
   dragSession = null
-  if (tempLinkType.value === 'common') {
-    await deleteCommonLinkData(temp)
-  } else {
-    await deleteLink(temp)
-  }
+  await removeLink(temp, tempLinkType.value === 'common')
   await initAll()
 }
 

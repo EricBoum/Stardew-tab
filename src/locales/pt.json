@@ -46,6 +46,13 @@
     "importEmpty": "Falha na importação: o backup não contém pastas válidas. Seus atalhos atuais foram mantidos.",
     "importInvalidData": "Falha na importação: o backup contém dados inválidos de pasta ou link. Seus atalhos atuais foram mantidos.",
     "importReadFailed": "Falha na importação: não foi possível ler o arquivo selecionado. Seus atalhos atuais foram mantidos.",
+    "invalidLinkUrl": "Insira um domínio ou um URL HTTP(S) válido.",
+    "categoryDeleteFailed": "A pasta não foi excluída. Mantenha pelo menos uma pasta. Atualize e tente novamente.",
+    "exportInvalidData": "Falha na exportação. Verifique os nomes das pastas e dos sites e os URLs. Os favoritos não foram alterados.",
+    "exportUnavailable": "Não foi possível ler os favoritos atuais. Verifique se existe uma pasta e tente novamente.",
+    "settingsSaveFailed": "Não foi possível salvar as configurações. Tente novamente.",
+    "linkDeleteFailed": "O favorito não foi excluído. Atualize a página e tente novamente.",
+    "iconAccessFailed": "Não foi possível ler ou salvar o ícone. Tente novamente.",
     "saveFailed": "Falha ao salvar. Suas alterações foram mantidas; tente novamente.",
     "editTargetChanged": "Este atalho foi excluído ou movido em outra aba e não foi salvo.",
     "categoryTargetChanged": "Esta pasta foi excluída em outra aba e não foi salva."

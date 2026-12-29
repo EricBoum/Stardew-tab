@@ -178,10 +178,11 @@ export const SINGLE_LINK_TEXT_LENGTH = 3 // 单个链接显示文字长度
 
 export const SYSTEM_SETTING_KEY = 'SYSTEM_SETTING' //
 export const WEATHER_LOCATION_PROMPT_HIDDEN_KEY = 'WEATHER_LOCATION_PROMPT_HIDDEN'
+export const VALLEY_ENCOUNTER_COOLDOWN_KEY = 'VALLEY_ENCOUNTER_COOLDOWN' // 自动奇遇按本地自然日冷却记录键
 
 export const SEARCH_ENGINE_LIST_KEY = 'SEARCH_ENGINE_LIST' // 搜索引擎列表缓存key
 export const SEARCH_ENGINE_SELECTED_ID_KEY = 'SEARCH_ENGINE_SELECTED_ID' // 选中引擎id缓存key
 export const LEGACY_ENGINE_KEY = 'engine' // 旧版整对象存储的引擎key（迁移用）
 export const MAX_VISIBLE_SEARCH_ENGINE_NUM = 12 // 最多同时显示的搜索引擎数量
 
-export const VERSION = '2.4.1' // 版本号
+export const VERSION = '2.5.0' // 版本号

@@ -81,12 +81,17 @@ const commit = async () => {
   if (isSaving.value) {
     return
   }
+  const name = formData.value.name.trim()
+  if (!name) {
+    errorMessage.value = $t('form.placeholderCategory')
+    return
+  }
   isSaving.value = true
   errorMessage.value = ''
   try {
     const result = await saveLinkTab(
       {
-        name: formData.value.name,
+        name,
         id: isEdit.value ? editTargetId.value : ''
       },
       {

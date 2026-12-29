@@ -46,6 +46,13 @@
     "importEmpty": "Import nie powiódł się: kopia nie zawiera prawidłowych folderów. Obecne skróty zostały zachowane.",
     "importInvalidData": "Import nie powiódł się: kopia zawiera nieprawidłowe dane folderu lub skrótu. Obecne skróty zostały zachowane.",
     "importReadFailed": "Import nie powiódł się: nie można odczytać wybranego pliku. Obecne skróty zostały zachowane.",
+    "invalidLinkUrl": "Podaj prawidłową domenę lub adres HTTP(S).",
+    "categoryDeleteFailed": "Nie usunięto folderu. Zachowaj co najmniej jeden folder. Odśwież stronę i spróbuj ponownie.",
+    "exportInvalidData": "Eksport nie powiódł się. Sprawdź nazwy folderów i stron oraz adresy URL. Zakładki pozostały bez zmian.",
+    "exportUnavailable": "Nie można odczytać aktualnych zakładek. Sprawdź, czy istnieje folder, i spróbuj ponownie.",
+    "settingsSaveFailed": "Nie zapisano ustawień. Spróbuj ponownie.",
+    "linkDeleteFailed": "Nie usunięto zakładki. Odśwież stronę i spróbuj ponownie.",
+    "iconAccessFailed": "Nie można odczytać lub zapisać ikony. Spróbuj ponownie.",
     "saveFailed": "Nie udało się zapisać. Twoje zmiany zostały zachowane, spróbuj ponownie.",
     "editTargetChanged": "Ten skrót został usunięty lub przeniesiony na innej karcie i nie został zapisany.",
     "categoryTargetChanged": "Ten folder został usunięty na innej karcie i nie został zapisany."

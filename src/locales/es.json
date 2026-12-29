@@ -46,6 +46,13 @@
     "importEmpty": "Error al importar: la copia de seguridad no contiene carpetas válidas. Se conservaron tus accesos directos actuales.",
     "importInvalidData": "Error al importar: la copia de seguridad contiene carpetas o enlaces no válidos. Se conservaron tus accesos directos actuales.",
     "importReadFailed": "Error al importar: no se pudo leer el archivo seleccionado. Se conservaron tus accesos directos actuales.",
+    "invalidLinkUrl": "Introduce un dominio o una URL HTTP(S) válida.",
+    "categoryDeleteFailed": "No se eliminó la carpeta. Conserva al menos una carpeta. Actualiza e inténtalo de nuevo.",
+    "exportInvalidData": "Error al exportar. Revisa los nombres de carpetas y sitios y las URL. Los marcadores no han cambiado.",
+    "exportUnavailable": "No se pudieron leer los marcadores actuales. Comprueba que haya una carpeta y vuelve a intentarlo.",
+    "settingsSaveFailed": "No se guardó la configuración. Inténtalo de nuevo.",
+    "linkDeleteFailed": "No se eliminó el marcador. Actualiza la página e inténtalo de nuevo.",
+    "iconAccessFailed": "No se pudo leer o guardar el icono. Inténtalo de nuevo.",
     "saveFailed": "Error al guardar. Tus cambios se conservaron; inténtalo de nuevo.",
     "editTargetChanged": "Este acceso directo se eliminó o movió en otra pestaña y no se guardó.",
     "categoryTargetChanged": "Esta carpeta se eliminó en otra pestaña y no se guardó."

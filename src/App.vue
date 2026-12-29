@@ -1,12 +1,21 @@
 <template>
-  <div class="valley relative flex justify-center w-screen h-screen overflow-hidden"
-       :class="{ 'is-night': isNightTheme, 'is-paused': !motionActive }">
+  <div
+    ref="valleyRef"
+    class="valley relative flex justify-center w-screen h-screen overflow-hidden"
+    :class="{ 'is-night': isNightTheme, 'is-paused': !motionActive }"
+    @pointerdown="encounters.handleValleyPointerDown"
+    @click="encounters.handleValleyClick"
+  >
     <Landscape
       :minute="sceneMinute"
       :moving="motionActive && isAutoTime"
       :weather="sceneTodayWeather.iconKey"
       :celestial-mode="effectiveScene.sceneCelestialMode"
       :sky-mode="effectiveScene.sceneSkyMode"
+      :need-sky-canvas="encounters.needSkyCanvas.value"
+      :need-valley-canvas="encounters.needValleyCanvas.value"
+      :orb-nudge-target="encounters.orbNudgeTarget.value"
+      :on-encounter-canvas-mount="encounters.bindCanvasLayer"
     />
     <!--天气动效-->
     <Weather
@@ -31,16 +40,33 @@
     <ScenePanel
       :visible="scenePanelVisible"
       :draft="sceneDraft"
-      :can-save="canSaveScene"
+      :can-save="canSaveScene && !sceneSaving"
+      :inert="sceneSaving"
       @update-draft="handleUpdateSceneDraft"
       @reset-auto="handleResetSceneDraft"
       @cancel="handleCancelScenePanel"
       @save="handleSaveScenePanel"
     />
     <!--输入框-->
-    <SearchInput :information="information" :is-night-theme="isNightTheme" />
+    <SearchInput
+      :information="information"
+      :is-night-theme="isNightTheme"
+      :need-sprite-canvas="encounters.needSearchCanvas.value"
+      :on-sprite-canvas-mount="encounters.bindCanvasLayer"
+      :on-register-encounter-host="encounters.registerSearchHost"
+      :on-tabs-layout-change="encounters.handleSearchLayoutChange"
+      @rivet-click="encounters.handleRivetClick"
+    />
     <!--快捷导航栏-->
-    <Navigation v-if="showBottomLink" ref="NavigationRef" @handleOpenLinkBox="handleOpenLinkBox" />
+    <Navigation
+      v-if="showBottomLink"
+      ref="NavigationRef"
+      :need-encounter-canvas="encounters.needNavCanvas.value"
+      :on-encounter-canvas-mount="encounters.bindCanvasLayer"
+      :on-register-encounter-host="encounters.registerNavigationHost"
+      @handleOpenLinkBox="handleOpenLinkBox"
+    />
+    <ConfirmBox ref="SettingsErrorRef" />
     <!--电量-->
     <Battery v-if="systemDetail.batteryShow" />
     <!--快捷链接工具栏-->
@@ -53,6 +79,7 @@ import InfoBoard from '@/components/InfoBoard/index.vue'
 import ScenePanel from '@/components/InfoBoard/ScenePanel.vue'
 import SearchInput from '@/components/SearchInput/index.vue'
 import Navigation from '@/components/Navigation/index.vue'
+import ConfirmBox from '@/components/_components/ConfirmBox/index.vue'
 import Battery from '@/components/Battery/index.vue'
 import LinkBox from '@/components/LinkBox/index.vue'
 import Weather from '@/components/Weather/index.vue'
@@ -76,6 +103,7 @@ import {
 import { createIdleMotionController, type IdleMotionController } from '@/libs/idleMotion'
 import { useI18n } from 'vue-i18n'
 import { useSystemSettings } from '@/hooks/useSystemSettings'
+import { useValleyEncounters } from '@/hooks/useValleyEncounters'
 import {
   resolveCustomWeatherIntensity
 } from '@/libs/weatherCanvas/customWeather'
@@ -98,13 +126,21 @@ const {
   systemSettings: systemDetail,
   init: initSystemSettings,
   refresh: refreshSystemSettings,
-  patchSystemSettings
+  patchSystemSettings,
+  settingsWriteErrors
 } = useSystemSettings()
 
+const SettingsErrorRef = useTemplateRef('SettingsErrorRef')
+const sceneSaving = shallowRef(false)
+watch(settingsWriteErrors, () => SettingsErrorRef.value?.show(t('message.settingsSaveFailed')))
+
+const valleyRef = useTemplateRef<HTMLElement>('valleyRef')
 const LinkBoxRef = useTemplateRef('LinkBoxRef')
 const NavigationRef = useTemplateRef('NavigationRef')
 const active = shallowRef(!document.hidden)
 const isIdle = shallowRef(false)
+const settingsInitialized = shallowRef(false)
+const initialWeatherSettled = shallowRef(false)
 const motionActive = computed(() => active.value && !isIdle.value)
 let idleMotionController: IdleMotionController | null = null
 const now = shallowRef(new Date())
@@ -166,12 +202,37 @@ const showBottomLink = computed(() => {
 const sceneTodayWeather = computed<INFORMATION['weather']['today']>(() => {
   return resolveSceneTodayWeather(information.weather.today, effectiveScene.value)
 })
+const sceneWeatherIconKey = computed(() => sceneTodayWeather.value.iconKey)
+const sceneCelestialMode = computed(() => effectiveScene.value.sceneCelestialMode)
+const sceneSkyMode = computed(() => effectiveScene.value.sceneSkyMode)
+const sceneReady = computed(() => {
+  if (!settingsInitialized.value) return false
+  return effectiveScene.value.weatherDisplayMode === 'custom' || initialWeatherSettled.value
+})
+const hasBlockingOverlay = computed(() => scenePanelVisible.value || linkBoxShow.value)
 const getCustomWeatherIntensity = computed<CustomWeatherIntensity | undefined>(() => {
   return resolveCustomWeatherIntensity(
     effectiveScene.value.weatherDisplayMode,
     effectiveScene.value.customWeatherIconKey,
     effectiveScene.value.customWeatherIntensity
   )
+})
+
+const encounters = useValleyEncounters({
+  valleyRef,
+  active,
+  isIdle,
+  sceneMinute,
+  sceneWeather: sceneWeatherIconKey,
+  celestialMode: sceneCelestialMode,
+  skyMode: sceneSkyMode,
+  isNightTheme,
+  sceneReady,
+  hasNavigation: showBottomLink,
+  hasBlockingOverlay,
+  onUserActivity: () => {
+    idleMotionController?.markActivity(false)
+  }
 })
 
 // 初始化
@@ -183,6 +244,7 @@ const init = async (): Promise<void> => {
   }
   queryWeatherPermissionStatus()
   await initSystemSettings() // 初始化系统设置
+  settingsInitialized.value = true
 }
 const handleVisibilityChange = (): void => {
   active.value = !document.hidden
@@ -281,6 +343,7 @@ const getWeather = async (dayKey: string = getLocalDayKey(new Date())): Promise<
     }
     console.log(error)
   } finally {
+    initialWeatherSettled.value = true
     if (weatherRefresh.isLatestToken(ticket.token)) {
       weatherLocationLoading.value = false
     }
@@ -416,6 +479,7 @@ const handleCancelScenePanel = (): void => {
 }
 // 保存时仅按实际产生有效变更的字段组增量合并持久化，未变不写入，避免覆盖其他标签页设置
 const handleSaveScenePanel = async (): Promise<void> => {
+  if (sceneSaving.value) return
   if (!sceneDraft.value) {
     scenePanelVisible.value = false
     return
@@ -424,10 +488,15 @@ const handleSaveScenePanel = async (): Promise<void> => {
   if (!Object.keys(patch).length) {
     return
   }
-  scenePanelVisible.value = false
-  sceneDraft.value = null
-  sceneDirty.value = createCleanSceneDirty()
-  await patchSystemSettings(patch)
+  sceneSaving.value = true
+  try {
+    await patchSystemSettings(patch)
+    handleCancelScenePanel()
+  } catch {
+    SettingsErrorRef.value?.show(t('message.saveFailed'))
+  } finally {
+    sceneSaving.value = false
+  }
 }
 
 // 打开linkBox弹窗

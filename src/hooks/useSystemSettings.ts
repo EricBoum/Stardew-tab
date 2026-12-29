@@ -25,44 +25,49 @@ const createDefaultSystemSettings = (language = 'en'): SYSTEM_SETTING => ({
 // 全局共享的响应式状态与最新已提交基线
 const systemSettings = ref<SYSTEM_SETTING>(createDefaultSystemSettings())
 let defaultSettingsSnapshot: SYSTEM_SETTING = createDefaultSystemSettings()
-let lastCommittedSettings: SYSTEM_SETTING = { ...systemSettings.value }
+let lastRenderedSettings: SYSTEM_SETTING = { ...systemSettings.value }
 let isApplyingSilentUpdate = false
 let isInitialized = false
 let initPromise: Promise<void> | null = null
 let isStorageSubscribed = false
 let writeQueue: Promise<void> = Promise.resolve()
+const settingsWriteErrors = ref(0)
+let committedSnapshot = defaultSettingsSnapshot
+let pendingWrites = 0
 
 // 静默更新内存中的设置状态，避免触发 watch 回环写入
 const applySettingsSilently = (next: SYSTEM_SETTING) => {
   isApplyingSilentUpdate = true
   systemSettings.value = { ...next }
-  lastCommittedSettings = { ...next }
-  queueMicrotask(() => {
-    isApplyingSilentUpdate = false
-  })
+  lastRenderedSettings = { ...next }
+  isApplyingSilentUpdate = false
 }
 
-// 串行读取最新存储并仅合并本次改动字段，防止多标签页互相覆盖未改动设置
+// 同一个窗口保留提交顺序，跨窗口锁覆盖整个读、合并、写周期。
 const enqueueSettingsPatch = (patch: SystemSettingPatch): Promise<void> => {
-  if (!Object.keys(patch).length) {
-    return writeQueue
+  const persist = async () => {
+    const latest = await getStorage<Partial<SYSTEM_SETTING>>(SYSTEM_SETTING_KEY, { strict: true })
+    committedSnapshot = normalizeSystemSettings(latest, defaultSettingsSnapshot)
+    const merged = mergeSystemSettingsPatch(latest, patch, defaultSettingsSnapshot)
+    await setStorage(SYSTEM_SETTING_KEY, merged)
+    committedSnapshot = merged
   }
 
-  writeQueue = writeQueue
-    .catch(() => {})
-    .then(async () => {
-      const latestStored = await getStorage<Partial<SYSTEM_SETTING>>(SYSTEM_SETTING_KEY)
-      const merged = mergeSystemSettingsPatch(latestStored, patch, defaultSettingsSnapshot)
-      await setStorage(SYSTEM_SETTING_KEY, merged)
-
-      // 若异步写入期间本页未产生新的本地改动，将内存状态与最新持久化结果对齐
-      const localUncommitted = diffSystemSettings(lastCommittedSettings, systemSettings.value)
-      if (!Object.keys(localUncommitted).length) {
-        applySettingsSilently(merged)
+  pendingWrites++
+  const result = writeQueue.then(async () => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+        await navigator.locks.request('stardew-tab-system-settings', persist)
+      } else {
+        await persist()
       }
-    })
-
-  return writeQueue
+    } finally {
+      // 连续操作期间保留最新选择，最后一次完成后再对齐成功写入的状态。
+      if (--pendingWrites === 0) applySettingsSilently(committedSnapshot)
+    }
+  })
+  writeQueue = result.catch(() => {})
+  return result
 }
 
 // 订阅其他标签页的存储变更，实时同步本页设置快照
@@ -72,18 +77,18 @@ const ensureStorageSubscribed = () => {
 
   onStorageChange<Partial<SYSTEM_SETTING>>(SYSTEM_SETTING_KEY, (nextStored) => {
     if (!isInitialized) return
-    const normalized = normalizeSystemSettings(nextStored, defaultSettingsSnapshot)
-    applySettingsSilently(normalized)
+    committedSnapshot = normalizeSystemSettings(nextStored, defaultSettingsSnapshot)
+    if (!pendingWrites) applySettingsSilently(committedSnapshot)
   })
 }
 
 // 多个组件共享同一份设置，持久化监听只注册一次，并按字段增量合并写入
 watch(systemSettings, (newValue) => {
   if (isApplyingSilentUpdate || !isInitialized) return
-  const patch = diffSystemSettings(lastCommittedSettings, newValue)
+  const patch = diffSystemSettings(lastRenderedSettings, newValue)
   if (!Object.keys(patch).length) return
-  lastCommittedSettings = { ...newValue }
-  void enqueueSettingsPatch(patch)
+  lastRenderedSettings = { ...newValue }
+  void enqueueSettingsPatch(patch).catch(() => { settingsWriteErrors.value++ })
 }, { deep: true, flush: 'sync' })
 
 export function useSystemSettings() {
@@ -92,9 +97,10 @@ export function useSystemSettings() {
   // 从持久化存储重新拉取最新设置，供打开面板或初始化时对齐多标签页状态
   const refresh = async () => {
     const storageData = await getStorage<Partial<SYSTEM_SETTING>>(SYSTEM_SETTING_KEY)
-    const normalized = normalizeSystemSettings(storageData, defaultSettingsSnapshot)
-    applySettingsSilently(normalized)
-    locale.value = normalized.language as any
+    if (pendingWrites) return
+    committedSnapshot = normalizeSystemSettings(storageData, defaultSettingsSnapshot)
+    applySettingsSilently(committedSnapshot)
+    locale.value = committedSnapshot.language as any
   }
 
   // 初始化（并发调用共享同一 Promise）
@@ -118,11 +124,6 @@ export function useSystemSettings() {
   const patchSystemSettings = async (patch: SystemSettingPatch): Promise<void> => {
     if (!Object.keys(patch).length) return
     await init()
-    const optimistic = normalizeSystemSettings({
-      ...systemSettings.value,
-      ...patch
-    }, defaultSettingsSnapshot)
-    applySettingsSilently(optimistic)
     await enqueueSettingsPatch(patch)
   }
 
@@ -133,6 +134,7 @@ export function useSystemSettings() {
 
   return {
     systemSettings,
+    settingsWriteErrors,
     init,
     refresh,
     patchSystemSettings

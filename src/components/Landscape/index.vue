@@ -18,9 +18,27 @@
       ></i>
     </div>
     <template v-if="scene.showCelestial">
-      <CelestialBody v-if="sun.visible" :minute="minute" :moving="moving" :moon="false" />
-      <CelestialBody v-if="moon.visible" :minute="minute" :moving="moving" :moon="true" />
+      <CelestialBody
+        v-if="sun.visible"
+        :minute="minute"
+        :moving="moving"
+        :moon="false"
+        :tap-nudged="orbNudgeTarget === 'sun'"
+      />
+      <CelestialBody
+        v-if="moon.visible"
+        :minute="minute"
+        :moving="moving"
+        :moon="true"
+        :tap-nudged="orbNudgeTarget === 'moon'"
+      />
     </template>
+    <canvas
+      v-if="needSkyCanvas"
+      ref="skyCanvas"
+      class="encounter-canvas encounter-sky-canvas"
+      aria-hidden="true"
+    ></canvas>
     <div
       class="banks"
       :class="{ 'has-light-mask': hasBankLightMask }"
@@ -28,6 +46,12 @@
     ></div>
     <SkyClouds :mask-gradients="cloudMasks.cloudGradients" />
     <div class="ridge"></div>
+    <canvas
+      v-if="needValleyCanvas"
+      ref="valleyCanvas"
+      class="encounter-canvas encounter-valley-canvas"
+      aria-hidden="true"
+    ></canvas>
     <div v-if="scene.stars" class="fireflies" :style="{ opacity: scene.stars }">
       <span
         v-for="bug in fireflies"
@@ -43,10 +67,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, shallowRef, watch, type CSSProperties } from 'vue'
+import { computed, shallowRef, useTemplateRef, watch, type CSSProperties } from 'vue'
 import { getCloudMasks, getLandscape, getOrbit } from '@/libs/daylight'
 import type { SceneCelestialMode, SceneSkyMode } from '@/libs/const/type'
 import type { WeatherIconKey } from '@/libs/const/weatherMap'
+import type { EncounterCanvasLayer } from '@/libs/encounters/types'
 import CelestialBody from './CelestialBody.vue'
 import SkyClouds from './SkyClouds.vue'
 
@@ -87,10 +112,27 @@ const props = withDefaults(defineProps<{
   weather: WeatherIconKey
   celestialMode?: SceneCelestialMode
   skyMode?: SceneSkyMode
+  needSkyCanvas?: boolean
+  needValleyCanvas?: boolean
+  orbNudgeTarget?: 'sun' | 'moon' | null
+  onEncounterCanvasMount?: (layer: EncounterCanvasLayer, canvas: HTMLCanvasElement | null) => void
 }>(), {
   celestialMode: 'auto',
-  skyMode: 'weather'
+  skyMode: 'weather',
+  needSkyCanvas: false,
+  needValleyCanvas: false,
+  orbNudgeTarget: null
 })
+const skyCanvasRef = useTemplateRef<HTMLCanvasElement>('skyCanvas')
+const valleyCanvasRef = useTemplateRef<HTMLCanvasElement>('valleyCanvas')
+
+watch(skyCanvasRef, (canvas) => {
+  props.onEncounterCanvasMount?.('sky', canvas)
+}, { flush: 'post' })
+
+watch(valleyCanvasRef, (canvas) => {
+  props.onEncounterCanvasMount?.('valley', canvas)
+}, { flush: 'post' })
 const scene = computed(() => getLandscape(props.minute, props.weather, {
   celestialMode: props.celestialMode,
   skyMode: props.skyMode
@@ -223,9 +265,15 @@ watch(() => Boolean(scene.value.stars), visible => {
   pointer-events: none;
   background: linear-gradient(var(--sky-top), var(--sky-middle) 40%, var(--horizon) 65%, var(--glow) 75%);
 }
-.starry, .fireflies {
+.starry, .fireflies, .encounter-canvas {
   position: absolute;
   inset: 0;
+}
+.encounter-canvas {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  image-rendering: pixelated;
 }
 .starry {
   background: url('@/assets/image/bg/star-field.svg') center top / 100% 51% no-repeat;

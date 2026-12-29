@@ -3,7 +3,7 @@
     <div class="w-[40px] h-[40px] relative pointer group">
       <img class="w-full h-full" src="@/assets/image/link/upload.png" :alt="$t('common.upload')">
       <input class="w-full h-full absolute top-0 left-0 z-[2] text-[0px]" type="file" accept=".json" @change="handleUpload">
-      <StardewTips placement="bottom-start">
+      <StardewTips placement="bottom-end">
         <template #default>
           <SimpleInfo :detail="{title: $t('link.uploadShortcuts'), content: $t('link.batchImport')}" />
         </template>
@@ -11,7 +11,7 @@
     </div>
     <div class="w-[40px] mt-[20px] pointer group">
       <img class="w-full h-full" src="@/assets/image/link/download.png" :alt="$t('common.download')" @click="downLoad">
-      <StardewTips placement="bottom-start">
+      <StardewTips placement="bottom-end">
         <template #default>
           <SimpleInfo :detail="{title: $t('link.exportShortcuts'), content: $t('link.exportDesc')}" />
         </template>
@@ -28,7 +28,7 @@
 <script setup lang="ts">
 import ConfirmBox from '@/components/_components/ConfirmBox/index.vue'
 import { ref, useTemplateRef } from 'vue'
-import { getLinkData, replaceLinkListData } from '@/libs'
+import { getLinkDataForExport, replaceLinkListData } from '@/libs'
 import { createIconId, getIconBlob, saveIconBlob } from '@/libs/db/iconRepository'
 import { deserializeImportedLinkList, LinkImportError, serializeLinkListForExport } from '@/libs/linkTransfer'
 import SimpleInfo from '@/components/_common/SimpleInfo/index.vue'
@@ -124,12 +124,19 @@ const commitUpload = () => {
 }
 // 下载链接（包含自定义上传图标标识与内嵌数据，方便跨设备导入还原）
 const downLoad = async () => {
-  const linkList = await getLinkData()
-  const linkListData = await serializeLinkListForExport(linkList, {
-    getIconBlob
-  })
-  // 将数据转换为 JSON 字符串
-  const jsonData = JSON.stringify(linkListData, null, 2)
+  const linkList = await getLinkDataForExport()
+  if (!linkList?.length) {
+    ErrorNoticeRef.value?.show($t('message.exportUnavailable'))
+    return
+  }
+  let jsonData: string
+  try {
+    const linkListData = await serializeLinkListForExport(linkList, { getIconBlob })
+    jsonData = JSON.stringify(linkListData, null, 2)
+  } catch (error) {
+    ErrorNoticeRef.value?.show($t(error instanceof LinkImportError ? 'message.exportInvalidData' : 'message.exportUnavailable'))
+    return
+  }
   // 创建 Blob 对象
   const blob = new Blob([ jsonData ], {type: 'application/json'})
   // 创建临时链接

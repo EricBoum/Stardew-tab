@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+import { normalizeLinkUrl } from '@/libs/linkUrl'
 import LinkIcon from '@/components/_common/LinkIcon/index.vue'
 import { type LINK_ITEM_TYPE } from '@/libs/const/type.ts'
 
@@ -13,7 +14,8 @@ const props = defineProps<{
 }>()
 
 const jump = () => {
-  window.open(props.detail.url, '_blank')
+  const url = normalizeLinkUrl(props.detail.url)
+  if (url) window.open(url, '_blank')
 }
 </script>
 

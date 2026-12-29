@@ -30,6 +30,7 @@ interface NavigatorWithBattery extends Navigator {
 }
 
 const isBatterySupported = ref<boolean>(false)
+let disposed = false
 let batteryManager: BatteryManager | null = null
 const battery = reactive<Battery>({
   isCharge: false,
@@ -56,6 +57,7 @@ const listenBattery = () => {
     return
   }
   navigatorWithBattery.getBattery().then((fn: BatteryManager) => {
+    if (disposed) return
     batteryManager = fn
     isBatterySupported.value = true
     changeBattery(fn)
@@ -75,6 +77,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  disposed = true
   if (!batteryManager) {
     return
   }
@@ -103,6 +106,7 @@ onUnmounted(() => {
   100% { transform: translateX(0); }
 }
 .Battery {
+  right: clamp(5px, calc(50vw - 378px), 20px);
   background-image: url("@/assets/image/battery.png");
   background-size: 100% 100%;
 }

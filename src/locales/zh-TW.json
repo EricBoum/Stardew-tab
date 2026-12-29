@@ -46,6 +46,13 @@
     "importEmpty": "匯入失敗：備份中未包含有效的分類資料夾，原有收藏未變更。",
     "importInvalidData": "匯入失敗：備份包含無效的分類或連結資料，原有收藏未變更。",
     "importReadFailed": "匯入失敗：無法讀取所選檔案，原有收藏未變更。",
+    "invalidLinkUrl": "請輸入有效網域或 HTTP(S) 網址。",
+    "categoryDeleteFailed": "分類未刪除。請至少保留一個分類，重新整理後再試。",
+    "exportInvalidData": "無法匯出。請檢查分類名稱、網站名稱與網址後重試，原收藏已保留。",
+    "exportUnavailable": "無法讀取最新收藏。請確認有可用分類後再試。",
+    "settingsSaveFailed": "設定未儲存，請重試。",
+    "linkDeleteFailed": "收藏未刪除，請重新整理後重試。",
+    "iconAccessFailed": "無法讀取或儲存圖示，請重試。",
     "saveFailed": "儲存失敗，目前內容已保留，請稍後重試。",
     "editTargetChanged": "該收藏已在其他頁面被刪除或移動，未儲存。",
     "categoryTargetChanged": "該分類已在其他頁面被刪除，未儲存。"

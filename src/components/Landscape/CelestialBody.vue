@@ -1,5 +1,5 @@
 <template>
-  <div ref="body" class="orb" :class="{ moon }" :style="style">
+  <div ref="body" class="orb" :class="{ moon, 'is-tap-nudge': tapNudged }" :style="style">
     <!-- 使用真实元素承载光晕动画，确保标签页隐藏时 .is-paused :deep(*) 能正确暂停 -->
     <span class="halo-layer halo-base" aria-hidden="true">
       <span class="halo-glow" :class="moon ? 'moon-glow' : 'sun-glow'"></span>
@@ -40,7 +40,7 @@
 import { computed, useTemplateRef, watchEffect } from 'vue'
 import { getOrbit } from '@/libs/daylight'
 
-const props = defineProps<{ minute: number; moon: boolean; moving: boolean }>()
+const props = defineProps<{ minute: number; moon: boolean; moving: boolean; tapNudged?: boolean }>()
 const body = useTemplateRef('body')
 const orbit = computed(() => getOrbit(props.minute, props.moon))
 // 仅在低空附加光晕或像素光芒实际可见时挂载，消除高空/沉入山脊后的不可见持续动画。
@@ -75,7 +75,8 @@ watchEffect(onCleanup => {
   left: 0;
   top: 0;
   width: clamp(46px, min(5.2vw, 10vh), 88px);
-  svg { position: relative; width: 100%; display: block; }
+  svg { position: relative; width: 100%; display: block; transition: transform 0.14s ease; }
+  &.is-tap-nudge svg { transform: scale(1.06); }
   .rays { opacity: calc(1 - var(--low)); }
   .streaks { opacity: var(--low); }
   .outer { fill: color-mix(in srgb, #ffb557, #ff7647 calc(var(--low) * 100%)); }

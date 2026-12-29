@@ -46,6 +46,13 @@
     "importEmpty": "Import failed: the backup contains no valid folders. Your existing shortcuts were kept.",
     "importInvalidData": "Import failed: the backup contains invalid folder or shortcut data. Your existing shortcuts were kept.",
     "importReadFailed": "Import failed: could not read the selected file. Your existing shortcuts were kept.",
+    "invalidLinkUrl": "Enter a valid domain or HTTP(S) URL.",
+    "categoryDeleteFailed": "Folder not deleted. Keep at least one folder. Refresh and try again.",
+    "exportInvalidData": "Export failed. Check folder names, site names and URLs. Bookmarks are unchanged.",
+    "exportUnavailable": "Could not read the latest bookmarks. Check that a folder exists and try again.",
+    "settingsSaveFailed": "Settings weren't saved. Try again.",
+    "linkDeleteFailed": "Bookmark wasn't deleted. Refresh and try again.",
+    "iconAccessFailed": "Couldn't read or save the icon. Try again.",
     "saveFailed": "Save failed. Your changes were kept. Please try again.",
     "editTargetChanged": "This shortcut was deleted or moved in another tab. Changes were not saved.",
     "categoryTargetChanged": "This folder was deleted in another tab. Changes were not saved."

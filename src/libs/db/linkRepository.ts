@@ -1,5 +1,5 @@
 import { COMMON_LINK_LIST_KEY, LINK_LIST_KEY } from '@/libs/const'
-import { useStorage } from '@/libs/storage'
+import { isFallbackEnabledForKey, useStorage } from '@/libs/storage'
 import { getDbValue, setDbValue } from './index'
 import { ensureStorageMigrated } from './migration'
 
@@ -15,16 +15,7 @@ const hasStoredValue = (value: unknown): boolean => {
   return value !== undefined && value !== null
 }
 
-// 解析持久化回退标记：兼容旧版全局布尔值与新版按 key 独立映射，避免切回退时误读另一栏旧镜像
-export const isFallbackEnabledForKey = (raw: unknown, key: string): boolean => {
-  if (raw === true) {
-    return true
-  }
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    return Boolean((raw as Record<string, unknown>)[key])
-  }
-  return false
-}
+export { isFallbackEnabledForKey }
 
 // 构造按 key 粒度的持久化回退状态映射
 export const buildFallbackStateMap = (
@@ -80,6 +71,31 @@ export const readLinkStorageValue = async <T>(key: string, defaultValue: T): Pro
   return cloneData(defaultValue)
 }
 
+// 展示时可以使用镜像。修改和导出必须读到当前权威列表，不能用可能过期的镜像覆盖主库。
+export const readLatestLinkList = async <T>(key: string, defaults: T[]): Promise<T[] | null> => {
+  try {
+    const migrated = await ensureStorageMigrated()
+    const flags = await getStorage<unknown>(LINK_STORAGE_FALLBACK_KEY, { strict: true })
+    if (isFallbackEnabledForKey(flags, key)) {
+      const current = await getStorage<T[]>(key, { strict: true })
+      if (Array.isArray(current)) return current
+      // 旧版全局回退可能只写过另一栏。仅在该栏确实缺失时继续核验主库。
+      if (flags !== true || hasStoredValue(current)) return null
+    }
+    if (!migrated) return null
+    const current = await getDbValue<T[]>(key)
+    if (current === undefined) {
+      // 从未保存过的列表使用内置初值。主记录缺失但有旧副本时无法确定最新版本。
+      const mirror = await getStorage<T[]>(key, { strict: true })
+      return hasStoredValue(mirror) ? null : cloneData(defaults)
+    }
+    return Array.isArray(current) ? current : null
+  } catch (error) {
+    console.warn(`Failed to read current ${ key }`, error)
+    return null
+  }
+}
+
 export const writeLinkStorageValue = async <T>(key: string, value: T): Promise<boolean> => {
   let data: T
   try {
@@ -90,7 +106,7 @@ export const writeLinkStorageValue = async <T>(key: string, value: T): Promise<b
   }
 
   const migrated = await ensureStorageMigrated()
-  const fallbackRaw = await getStorage<unknown>(LINK_STORAGE_FALLBACK_KEY)
+  const fallbackRaw = await getStorage<unknown>(LINK_STORAGE_FALLBACK_KEY, { strict: true })
   const keyInFallback = isFallbackEnabledForKey(fallbackRaw, key)
 
   if (migrated && !keyInFallback) {
@@ -120,7 +136,7 @@ export const writeLinkStorageValue = async <T>(key: string, value: T): Promise<b
   }
 
   // 未开启回退（含主库写入失败或本次迁移/打开暂失败）：不可假设后续主库永不可用，必须同时持久化备用内容与按 key 标记，任一步失败均回滚并返回 false
-  const previousLegacy = await getStorage<T>(key)
+  const previousLegacy = await getStorage<T>(key, { strict: true })
   const hadPreviousLegacy = hasStoredValue(previousLegacy)
 
   try {

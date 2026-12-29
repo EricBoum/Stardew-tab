@@ -37,11 +37,11 @@ export function useSearchEngines() {
     isInitialized = true
   }
 
-  // 保存整份列表（增删改/排序后调用）
+  // 保存整份列表（增删改/排序后调用），持久化成功后再同步响应式状态避免写入失败残留脏数据
   const save = async (list: SearchEngine[]) => {
     const normalizedList = normalizeSearchEngineList(list)
-    engines.value = normalizedList
     await saveSearchEngines(normalizedList)
+    engines.value = normalizedList
     // 选中项可能被删除或隐藏，重新校正到可见引擎
     const nextSelectedId = resolveSelectedSearchEngineId(normalizedList, selectedId.value)
     if (nextSelectedId !== selectedId.value) {
